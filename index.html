@@ -3,22 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Slice</title>
+  <title>Sealcraft</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <video id="camera" playsinline muted></video>
+  <video id="camera" playsinline muted aria-hidden="true"></video>
   <canvas id="view"></canvas>
   <div id="overlay" class="overlay">
     <div class="card">
       <section id="screen-menu">
-        <p class="eyebrow">Webcam blade</p>
-        <h1>Slice</h1>
-        <p class="lede">Your index fingertip is the blade. Swipe through the fruit. Slice a bomb, or let three fruit hit the floor, and you lose a life.</p>
+        <p class="eyebrow">Two-hand seals</p>
+        <h1>Sealcraft</h1>
+        <p class="lede">Form a seal with both hands, then chain two or three. Spells strike the wave before it reaches your ward. An enemy that touches the ward costs a life.</p>
+        <p class="keys">No camera? Press 1–6, or click the seals along the bottom.</p>
         <p class="privacy" data-testid="privacy">Your camera stays on this device. Frames and hand landmarks are never uploaded, recorded, or stored.</p>
         <div class="actions">
           <button id="start-camera" class="primary" data-testid="start-camera" type="button">Start camera</button>
-          <button id="play-mouse" class="secondary" data-testid="play-mouse" type="button">Play with mouse</button>
+          <button id="practice" class="secondary" data-testid="practice" type="button">Practice seals</button>
+          <button id="play-keys" class="secondary" data-testid="play-keys" type="button">Play with keys</button>
         </div>
       </section>
 
@@ -32,21 +34,26 @@
         <p id="error-body" class="error-body" data-testid="error-body"></p>
         <div class="actions">
           <button id="retry-camera" class="primary" data-testid="retry-camera" type="button">Try camera again</button>
-          <button id="fallback-mouse" class="secondary" data-testid="fallback-mouse" type="button">Play with mouse</button>
+          <button id="fallback-keys" class="secondary" data-testid="fallback-keys" type="button">Play with keys</button>
         </div>
       </section>
 
       <section id="screen-over" hidden>
-        <p class="eyebrow">That’s the round</p>
+        <p class="eyebrow">The ward fell</p>
         <h2>Game over</h2>
         <p id="final-score" class="final-score" data-testid="final-score">0</p>
         <div class="actions">
           <button id="restart" class="primary" data-testid="restart" type="button">Restart</button>
         </div>
-        <p id="palm-hint" class="hint">Or hold an open palm for a moment.</p>
-        <div class="palm" aria-hidden="true"><div id="palm-fill" data-testid="palm-progress"></div></div>
+        <p class="hint">Enter also restarts.</p>
       </section>
     </div>
+  </div>
+  <div id="practice-bar" hidden>
+    <p data-testid="practice-label">Practice the six seals</p>
+    <button id="practice-camera" data-testid="practice-camera" type="button">Use camera</button>
+    <button id="practice-battle" class="primary" data-testid="practice-battle" type="button">Begin battle</button>
+    <button id="practice-back" data-testid="practice-back" type="button">Back</button>
   </div>
   <script type="module" src="js/main.js"></script>
 </body>

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build tests/fixtures/hand.y4m from the CC0 hand photograph.
 
-Chromium's --use-file-for-fake-video-capture flag plays a Y4M (or MJPEG)
-file as the webcam. The still is cropped and slid left-to-right so the
-index fingertip travels quickly enough to count as a slice.
+Chromium's --use-file-for-fake-video-capture flag plays a Y4M file as the
+webcam. The still is mirrored and placed beside itself so two open hands
+sit apart on a white field: the Stag seal.
 """
 
 from __future__ import annotations
@@ -29,22 +29,23 @@ def main() -> None:
         print(f"up to date {OUT}")
         return
 
-    # 960x720 keeps the hand large. Two quick swipes per 0.7s, so a slow
-    # detector still samples the fingertip while it is moving fast.
+    # 1600x900 keeps both hands large, with a clear gap so the tracker
+    # does not merge them. The right copy is flipped and slightly smaller.
     filt = (
-        "[1:v]scale=-1:500[h];"
-        "[0:v][h]overlay="
-        "x='16+210*if(lt(mod(t\\,0.7),0.16),mod(t\\,0.7)/0.16,"
-        "if(lt(mod(t\\,0.7),0.32),1-(mod(t\\,0.7)-0.16)/0.16,0))':"
-        "y=110"
+        "[1:v]scale=666:500,split=2[L][R0];"
+        "[R0]hflip,scale=620:466[R];"
+        "[0:v][L]overlay=x=48:y=200:format=auto[tmp];"
+        "[tmp][R]overlay=x=W-w-48:y=217:format=auto"
     )
     cmd = [
         "ffmpeg",
         "-y",
+        "-loglevel",
+        "error",
         "-f",
         "lavfi",
         "-i",
-        "color=c=white:s=960x720:r=30:d=2",
+        "color=c=white:s=1600x900:r=30:d=1.2",
         "-i",
         str(SRC),
         "-filter_complex",
@@ -56,7 +57,6 @@ def main() -> None:
         str(OUT),
     ]
     subprocess.check_call(cmd)
-    # Chromium's Y4M reader is happiest with the jpeg colorspace tag.
     data = OUT.read_bytes()
     head, _, rest = data.partition(b"\n")
     if b"C420mpeg" in head:
