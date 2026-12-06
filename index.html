@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Slice</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <video id="camera" playsinline muted></video>
+  <canvas id="view"></canvas>
+  <div id="overlay" class="overlay">
+    <div class="card">
+      <section id="screen-menu">
+        <p class="eyebrow">Webcam blade</p>
+        <h1>Slice</h1>
+        <p class="lede">Your index fingertip is the blade. Swipe through the fruit. Slice a bomb, or let three fruit hit the floor, and you lose a life.</p>
+        <p class="privacy" data-testid="privacy">Your camera stays on this device. Frames and hand landmarks are never uploaded, recorded, or stored.</p>
+        <div class="actions">
+          <button id="start-camera" class="primary" data-testid="start-camera" type="button">Start camera</button>
+          <button id="play-mouse" class="secondary" data-testid="play-mouse" type="button">Play with mouse</button>
+        </div>
+      </section>
+
+      <section id="screen-loading" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="loading-text" data-testid="loading" role="status">Loading…</p>
+      </section>
+
+      <section id="screen-error" hidden>
+        <h2 id="error-title" data-testid="error-title">Camera unavailable</h2>
+        <p id="error-body" class="error-body" data-testid="error-body"></p>
+        <div class="actions">
+          <button id="retry-camera" class="primary" data-testid="retry-camera" type="button">Try camera again</button>
+          <button id="fallback-mouse" class="secondary" data-testid="fallback-mouse" type="button">Play with mouse</button>
+        </div>
+      </section>
+
+      <section id="screen-over" hidden>
+        <p class="eyebrow">That’s the round</p>
+        <h2>Game over</h2>
+        <p id="final-score" class="final-score" data-testid="final-score">0</p>
+        <div class="actions">
+          <button id="restart" class="primary" data-testid="restart" type="button">Restart</button>
+        </div>
+        <p id="palm-hint" class="hint">Or hold an open palm for a moment.</p>
+        <div class="palm" aria-hidden="true"><div id="palm-fill" data-testid="palm-progress"></div></div>
+      </section>
+    </div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

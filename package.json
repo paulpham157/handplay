@@ -1,0 +1,14 @@
+{
+  "name": "slice",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Hand-gesture fruit slicing game. Static files, camera stays on the device.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "fixture": "python3 tests/make_hand_clip.py",
+    "test": "python3 tests/make_hand_clip.py && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}
