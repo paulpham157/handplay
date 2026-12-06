@@ -1,8 +1,17 @@
-const MISSES_PER_LIFE = 3;
-const STARTING_LIVES = 3;
-const SWIPE_HOLD = 0.18;
+import {
+  SEALS,
+  SPELLS,
+  classifySeal,
+  exactSpell,
+  isPrefix,
+  sealName,
+} from "./seals.js";
 
-const FRUIT_TYPES = ["apple", "orange", "lemon", "melon"];
+const STARTING_LIVES = 3;
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
 
 function segmentHitsCircle(x1, y1, x2, y2, cx, cy, r) {
   const dx = x2 - x1;
@@ -11,7 +20,7 @@ function segmentHitsCircle(x1, y1, x2, y2, cx, cy, r) {
   let t = 0;
   if (lengthSq > 1e-6) {
     t = ((cx - x1) * dx + (cy - y1) * dy) / lengthSq;
-    t = Math.max(0, Math.min(1, t));
+    t = clamp(t, 0, 1);
   }
   const px = x1 + t * dx;
   const py = y1 + t * dy;
@@ -29,38 +38,54 @@ export class Game {
     this.loadingMessage = "";
     this.error = null;
     this.spawning = true;
-    this.pointerQueue = [];
-    this.lastEventT = 0;
+    this.pads = [];
     this.resetRound();
   }
 
   resetRound() {
     this.score = 0;
     this.lives = STARTING_LIVES;
-    this.misses = 0;
-    this.slicedCount = 0;
-    this.entities = [];
+    this.defeats = 0;
+    this.damageDealt = 0;
+    this.spellsCast = 0;
+    this.lastSpell = null;
+    this.enemies = [];
+    this.effects = [];
     this.floaters = [];
-    this.trail = [];
-    this.swipe = null;
-    this.blade = null;
-    this.lastBlade = null;
-    this.bladeSpeed = 0;
-    this.peakSpeed = 0;
-    this.trace = [];
+    this.sequence = [];
+    this.sequenceTimer = 0;
+    this.commits = [];
+    this.banner = null;
     this.shake = 0;
-    this.palmHoldMs = 0;
-    this.palmGap = 0;
-    this.spawnIn = 0.35;
     this.time = 0;
-    this.handDetected = false;
-    this.landmarkCount = 0;
-    this.palmOpen = false;
-    this.rawLandmarks = null;
-    this.fingertip = null;
+    this.spawnIn = 1.5;
+    this.spawned = 0;
+    this.shieldCharges = 0;
+    this.shieldTimer = 0;
+    this.wardX = 112;
+    this.handCount = 0;
+    this.hands = [];
+    this.frameWidth = 0;
+    this.frameHeight = 0;
+    this.sealId = null;
+    this.sealName = null;
+    this.sealConfidence = 0;
+    this.sealStable = false;
+    this.sealFeatures = null;
+    this.pressedPad = null;
+    this.pressedUntil = 0;
+    this.practiced = Object.fromEntries(SEALS.map((seal) => [seal.id, false]));
     this.events = [];
+    this.sealQueue = [];
     this.nextId = 1;
-    this.pointerQueue.length = 0;
+    this.pending = null;
+    this.pendingCount = 0;
+    this.badRun = 0;
+    this.latched = null;
+    this.liveMiss = 0;
+    this.lastCommitAt = -1;
+    this.lastCommitId = null;
+    this.hint = "";
   }
 
   setLoading(message) {
@@ -75,11 +100,19 @@ export class Game {
   }
 
   start() {
+    const practiced = this.practiced;
     this.resetRound();
+    this.practiced = practiced;
     this.error = null;
     this.loadingMessage = "";
     this.phase = "playing";
-    this.spawnToss();
+  }
+
+  startPractice() {
+    this.resetRound();
+    this.error = null;
+    this.loadingMessage = "";
+    this.phase = "practice";
   }
 
   restart() {
@@ -96,339 +129,441 @@ export class Game {
     this.spawning = !!on;
   }
 
-  pointerMove(x, y, t) {
-    if (this.mode !== "mouse") return;
-    let time = t;
-    if (time <= this.lastEventT) time = this.lastEventT + 8;
-    this.lastEventT = time;
-    this.pointerQueue.push({ x, y, t: time });
+  clearEnemies() {
+    this.enemies = [];
   }
 
-  clearPointer() {
-    this.pointerQueue.length = 0;
-    this.lastBlade = null;
-    this.blade = null;
-    this.bladeSpeed = 0;
+  inputSeal(id) {
+    if (!SEALS.some((seal) => seal.id === id)) return;
+    if (this.phase !== "playing" && this.phase !== "practice") return;
+    this.sealQueue.push(id);
   }
 
-  placeFruit(x, y, opts = {}) {
-    const bomb = !!opts.bomb;
-    const id = this.nextId++;
-    this.entities.push({
-      id,
-      kind: bomb ? "bomb" : "fruit",
-      fruit: bomb ? "bomb" : opts.fruit || "apple",
-      x,
-      y,
-      vx: opts.vx ?? 0,
-      vy: opts.vy ?? 0,
-      r: opts.r ?? (bomb ? 34 : 42),
-      rot: opts.rot ?? 0,
-      vr: opts.vr ?? 0,
-      sliced: false,
-      frozen: opts.frozen !== false,
-      life: 1,
-      maxLife: 1,
-    });
-    return id;
-  }
-
-  spawnToss() {
-    const alive = this.entities.filter((e) => e.kind === "fruit" || e.kind === "bomb").length;
-    if (alive >= 7) return;
-    const bomb = Math.random() < 0.13;
-    const fruit = bomb ? "bomb" : FRUIT_TYPES[(Math.random() * FRUIT_TYPES.length) | 0];
-    const r = fruit === "melon" ? 50 : bomb ? 34 : 30 + Math.random() * 10;
-    const x = r + 24 + Math.random() * Math.max(40, this.width - r * 2 - 48);
-    const y = this.height + r + 2;
-    const upward = this.height * (0.95 + Math.random() * 0.28);
-    const vx = ((this.width * 0.5 - x) / this.width) * 180 + (Math.random() * 2 - 1) * 70;
-    this.entities.push({
+  placeEnemy(x, y, opts = {}) {
+    const hp = opts.hp ?? 2;
+    const enemy = {
       id: this.nextId++,
-      kind: bomb ? "bomb" : "fruit",
-      fruit,
+      kind: opts.kind || "wisp",
       x,
       y,
-      vx,
-      vy: -upward,
-      r,
-      rot: Math.random() * Math.PI,
-      vr: (Math.random() * 2 - 1) * 1.6,
-      sliced: false,
-      frozen: false,
-      life: 1,
-      maxLife: 1,
-    });
+      drawY: y,
+      hp,
+      maxHp: opts.maxHp ?? hp,
+      speed: opts.speed ?? 0,
+      r: opts.r ?? (opts.kind === "brute" ? 32 : 22),
+      hover: opts.hover === true,
+      phase: Math.random() * Math.PI * 2,
+      push: 0,
+      flash: 0,
+      dead: false,
+    };
+    this.enemies.push(enemy);
+    return enemy.id;
   }
 
-  update(dt, now, hand) {
+  update(dt, now, vision) {
     this.events = [];
     this.time += dt;
-    this.handDetected = !!hand?.detected;
-    this.landmarkCount = hand?.landmarkCount || 0;
-    this.palmOpen = !!hand?.palmOpen;
-    this.rawLandmarks = hand?.landmarks || null;
-    this.fingertip = hand?.fingertip || null;
+    this.wardX = Math.round(clamp(this.width * 0.09, 96, 140));
+    this.hint =
+      this.mode === "keys"
+        ? "Press 1 then 2 to cast Ember Lance."
+        : "Hold each seal steady. Recipes sit along the top.";
 
-    if (this.phase === "playing" || this.phase === "gameover") {
-      this.simulate(dt);
-      this.shake = Math.max(0, this.shake - dt * 2.4);
-      this.floaters.forEach((f) => {
-        f.y -= 46 * dt;
-        f.life -= dt;
-      });
-      this.floaters = this.floaters.filter((f) => f.life > 0);
-      this.trail = this.trail.filter((p) => now - p.t < 520);
-    }
-
-    if (this.phase === "playing") {
-      if (this.mode === "camera" && hand?.fingertip) {
-        this.pushBlade(
-          hand.fingertip.x * this.width,
-          hand.fingertip.y * this.height,
-          now,
-        );
-      } else if (this.mode === "mouse") {
-        const points = this.pointerQueue.splice(0);
-        if (!points.length) this.bladeSpeed = 0;
-        for (const point of points) this.pushBlade(point.x, point.y, point.t);
-      } else {
-        this.blade = null;
-        this.bladeSpeed = 0;
-        this.lastBlade = null;
-      }
-
-      if (this.spawning) {
-        this.spawnIn -= dt;
-        if (this.spawnIn <= 0) {
-          this.spawnToss();
-          this.spawnIn = 0.75 + Math.random() * 0.65;
-        }
-      }
-    } else if (this.phase !== "gameover") {
-      this.blade = null;
-    }
-
-    if (this.phase === "gameover" && this.mode === "camera") {
-      if (this.palmOpen) {
-        this.palmGap = 0;
-        this.palmHoldMs += dt * 1000;
-        if (this.palmHoldMs >= 1000) this.restart();
-      } else {
-        this.palmGap += dt;
-        if (this.palmGap > 0.18) this.palmHoldMs = 0;
+    if (this.mode !== "camera") {
+      this.sealConfidence = Math.max(0, this.sealConfidence - dt * 0.35);
+      if (this.sealConfidence <= 0.02) {
+        this.sealId = null;
+        this.sealName = null;
+        this.sealStable = false;
       }
     }
 
+    if (this.phase === "playing" || this.phase === "practice") {
+      while (this.sealQueue.length) this.applySeal(this.sealQueue.shift(), "keys");
+      if (vision) this.applyVision(vision);
+      else if (this.mode === "camera") this.noteVisionMiss();
+
+      if (this.sequence.length) {
+        this.sequenceTimer -= dt;
+        if (this.sequenceTimer <= 0) this.sequence = [];
+      }
+    } else {
+      this.sealQueue.length = 0;
+    }
+
+    if (this.shieldTimer > 0) {
+      this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+      if (this.shieldTimer <= 0) this.shieldCharges = 0;
+    }
+
+    if (this.phase === "playing" || this.phase === "practice" || this.phase === "gameover") {
+      this.moveEnemies(dt);
+      this.advanceEffects(dt);
+      if (this.phase === "playing") this.resolveBreach();
+      this.enemies = this.enemies.filter((enemy) => !enemy.dead);
+      if (this.phase === "playing" && this.spawning) this.maybeSpawn(dt);
+    }
+
+    this.floaters.forEach((floater) => {
+      floater.y -= 36 * dt;
+      floater.life -= dt;
+    });
+    this.floaters = this.floaters.filter((floater) => floater.life > 0).slice(-16);
+    if (this.banner) {
+      this.banner.life -= dt;
+      if (this.banner.life <= 0) this.banner = null;
+    }
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    if (this.time > this.pressedUntil) this.pressedPad = null;
     return this.events;
   }
 
-  pushBlade(x, y, t) {
-    const prev = this.lastBlade;
-    if (prev) {
-      const dt = (t - prev.t) / 1000;
-      const dist = Math.hypot(x - prev.x, y - prev.y);
-      // Detection can take longer than a display frame. Only a real gap
-      // (hand left and came back) should break the swipe; a long segment
-      // is how a fast swipe still hits fruit when frames are sparse.
-      if (dt > 0.5) {
-        this.trail = [];
-        this.bladeSpeed = 0;
-      } else if (dt > 0.0004) {
-        const speed = dist / dt;
-        this.bladeSpeed = speed;
-        if (speed > this.peakSpeed) this.peakSpeed = speed;
-        const threshold = Math.max(480, this.width * 0.4);
-        if (speed >= threshold && dist >= 8) {
-          this.sliceAlong(prev.x, prev.y, x, y);
-        }
+  applyVision(vision) {
+    const hands = vision.hands || [];
+    this.hands = hands;
+    this.handCount = hands.length;
+    this.frameWidth = vision.frameWidth || 0;
+    this.frameHeight = vision.frameHeight || 0;
+    let result;
+    try {
+      result = classifySeal(hands, {
+        width: this.frameWidth,
+        height: this.frameHeight,
+      });
+    } catch (error) {
+      console.warn("[sealcraft] classify failed", error);
+      result = { id: null, name: null, confidence: 0, features: null };
+    }
+    this.sealFeatures = result.features;
+    const good = result.id && result.confidence >= 0.58;
+    if (good) {
+      this.sealId = result.id;
+      this.sealName = result.name;
+      this.sealConfidence = result.confidence;
+      this.liveMiss = 0;
+      if (result.id === this.pending) this.pendingCount += 1;
+      else {
+        this.pending = result.id;
+        this.pendingCount = 1;
       }
+      this.badRun = 0;
+      this.sealStable = this.pendingCount >= 4;
+      if (this.sealStable && this.pending !== this.latched) {
+        this.latched = this.pending;
+        this.applySeal(this.pending, "camera");
+      }
+    } else {
+      this.noteVisionMiss(result);
     }
-    this.blade = { x, y };
-    this.lastBlade = { x, y, t };
-    this.trace.push({ x, y, speed: this.bladeSpeed, t });
-    if (this.trace.length > 90) this.trace.shift();
-    this.trail.push({ x, y, t });
-    if (this.trail.length > 32) this.trail.shift();
   }
 
-  sliceAlong(x1, y1, x2, y2) {
-    const hits = [];
-    for (const entity of this.entities) {
-      if (entity.kind !== "fruit" && entity.kind !== "bomb") continue;
-      if (entity.sliced) continue;
-      if (segmentHitsCircle(x1, y1, x2, y2, entity.x, entity.y, entity.r)) hits.push(entity);
+  noteVisionMiss(result) {
+    this.liveMiss += 1;
+    this.badRun += 1;
+    if (result?.features) this.sealFeatures = result.features;
+    if (this.liveMiss >= 3) {
+      this.sealId = null;
+      this.sealName = null;
+      this.sealConfidence = 0;
+      this.sealStable = false;
+    } else {
+      this.sealConfidence *= 0.86;
+      this.sealStable = false;
     }
-    for (const entity of hits) {
-      entity.sliced = true;
-      if (entity.kind === "bomb") this.cutBomb(entity);
-      else this.cutFruit(entity, x2 - x1, y2 - y1);
+    if (this.badRun >= 3) {
+      this.pending = null;
+      this.pendingCount = 0;
+      this.latched = null;
     }
-    if (hits.length) this.entities = this.entities.filter((entity) => !entity.sliced);
+    if (!result) {
+      this.handCount = 0;
+      this.hands = [];
+    }
   }
 
-  cutFruit(fruit, dx, dy) {
-    const length = Math.hypot(dx, dy) || 1;
-    const nx = -dy / length;
-    const ny = dx / length;
-    if (!this.swipe || this.time > this.swipe.until) this.swipe = { until: this.time + SWIPE_HOLD, count: 0 };
-    this.swipe.count += 1;
-    this.swipe.until = this.time + SWIPE_HOLD;
-    const combo = this.swipe.count;
-    const points = combo;
-    this.score += points;
-    this.slicedCount += 1;
-    this.floaters.push({
-      text: combo > 1 ? `+${points}  ×${combo}` : "+1",
-      x: fruit.x,
-      y: fruit.y - fruit.r,
-      life: 0.75,
+  applySeal(id, source) {
+    if (id === this.lastCommitId && this.time - this.lastCommitAt < 0.16) return;
+    this.lastCommitAt = this.time;
+    this.lastCommitId = id;
+    this.pressedPad = id;
+    this.pressedUntil = this.time + 0.18;
+    this.commits.push(id);
+    if (this.commits.length > 12) this.commits.shift();
+    this.events.push("seal");
+    if (this.phase === "practice") this.practiced[id] = true;
+    if (source === "keys") {
+      this.sealId = id;
+      this.sealName = sealName(id);
+      this.sealConfidence = 1;
+      this.sealStable = true;
+    }
+
+    this.sequence.push(id);
+    const spell = exactSpell(this.sequence);
+    if (spell) {
+      this.cast(spell);
+      this.sequence = [];
+      this.sequenceTimer = 0;
+      return;
+    }
+    if (!isPrefix(this.sequence)) this.sequence = isPrefix([id]) ? [id] : [];
+    if (this.sequence.length > 3) this.sequence = this.sequence.slice(-3);
+    this.sequenceTimer = this.sequence.length ? 5 : 0;
+  }
+
+  cast(spell) {
+    this.lastSpell = spell.id;
+    this.spellsCast += 1;
+    this.banner = { text: spell.name, life: 1.2, max: 1.2, color: spell.color };
+    this.events.push(spell.id);
+    if (spell.id === "ember") this.castEmber();
+    else if (spell.id === "storm") this.castStorm();
+    else if (spell.id === "aegis") this.castAegis();
+    else if (spell.id === "gale") this.castGale();
+  }
+
+  foremost() {
+    let best = null;
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      if (!best || enemy.x < best.x) best = enemy;
+    }
+    return best;
+  }
+
+  castEmber() {
+    const target = this.foremost();
+    const y = target ? target.drawY : this.height * 0.46;
+    this.effects.push({
+      kind: "bolt",
+      x: this.wardX + 28,
+      y,
+      vx: 1180,
+      damage: 3,
+      life: 1.5,
+      max: 1.5,
+      trail: [],
+      spent: false,
     });
-    this.events.push("slice");
+  }
 
-    for (const sign of [-1, 1]) {
-      this.entities.push({
-        id: this.nextId++,
-        kind: "half",
-        fruit: fruit.fruit,
-        x: fruit.x + nx * sign * 6,
-        y: fruit.y + ny * sign * 6,
-        vx: nx * sign * 170 + (dx / length) * 90,
-        vy: ny * sign * 150 - 120,
-        r: fruit.r,
-        rot: Math.atan2(dy, dx),
-        vr: sign * 3.2,
-        sign,
-        sliced: false,
-        frozen: false,
-        life: 1.15,
-        maxLife: 1.15,
+  castStorm() {
+    this.shake = Math.max(this.shake, 0.35);
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      this.effects.push({
+        kind: "lightning",
+        x: enemy.x,
+        y: enemy.drawY,
+        life: 0.42,
+        max: 0.42,
+        seed: Math.random() * 20,
       });
-    }
-
-    const count = fruit.fruit === "melon" ? 18 : 12;
-    for (let i = 0; i < count; i += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 90 + Math.random() * 280;
-      this.entities.push({
-        id: this.nextId++,
-        kind: "particle",
-        fruit: fruit.fruit,
-        x: fruit.x,
-        y: fruit.y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 40,
-        r: 2 + Math.random() * 3.2,
-        rot: 0,
-        vr: 0,
-        sliced: false,
-        frozen: false,
-        life: 0.5 + Math.random() * 0.45,
-        maxLife: 0.95,
-      });
+      this.hurt(enemy, 2);
     }
   }
 
-  cutBomb(bomb) {
-    this.swipe = null;
-    for (let i = 0; i < 22; i += 1) {
+  castAegis() {
+    this.shieldCharges = 1;
+    this.shieldTimer = 8;
+    this.effects.push({
+      kind: "ring",
+      x: this.wardX,
+      y: this.height * 0.46,
+      life: 0.7,
+      max: 0.7,
+    });
+  }
+
+  castGale() {
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      this.hurt(enemy, 1);
+      enemy.x += 120;
+      enemy.push = 0.5;
+    }
+    this.effects.push({ kind: "gust", x: this.wardX, y: this.height * 0.4, life: 0.48, max: 0.48 });
+    this.effects.push({ kind: "gust", x: this.wardX + 20, y: this.height * 0.54, life: 0.48, max: 0.48 });
+  }
+
+  hurt(enemy, amount) {
+    if (enemy.dead || amount <= 0) return;
+    const dealt = Math.min(enemy.hp, amount);
+    enemy.hp -= dealt;
+    this.damageDealt += dealt;
+    enemy.flash = 0.16;
+    this.events.push("hit");
+    if (enemy.hp <= 0) {
+      enemy.dead = true;
+      this.score += 10;
+      this.defeats += 1;
+      this.events.push("defeat");
+      this.floaters.push({ text: "+10", x: enemy.x, y: enemy.drawY - enemy.r, life: 0.8 });
+      this.burst(enemy.x, enemy.drawY, enemy.kind === "brute" ? "#e7a090" : "#c9c2ff");
+    } else {
+      this.floaters.push({ text: `-${dealt}`, x: enemy.x, y: enemy.drawY - enemy.r, life: 0.7 });
+    }
+  }
+
+  burst(x, y, color) {
+    for (let i = 0; i < 10; i += 1) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 80 + Math.random() * 340;
-      this.entities.push({
-        id: this.nextId++,
-        kind: "particle",
-        fruit: i % 3 === 0 ? "spark" : "bomb",
-        x: bomb.x,
-        y: bomb.y,
+      const speed = 50 + Math.random() * 170;
+      this.effects.push({
+        kind: "spark",
+        x,
+        y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        r: 2 + Math.random() * 4,
-        rot: 0,
-        vr: 0,
-        sliced: false,
-        frozen: false,
-        life: 0.4 + Math.random() * 0.35,
-        maxLife: 0.75,
+        life: 0.32 + Math.random() * 0.28,
+        max: 0.6,
+        color,
+        r: 2 + Math.random() * 2.4,
       });
     }
-    this.loseLife("bomb");
   }
 
-  loseLife(reason) {
+  moveEnemies(dt) {
+    const pace = clamp(1 + this.spawned * 0.035, 1, 1.65);
+    for (const enemy of this.enemies) {
+      if (enemy.push > 0) {
+        enemy.x += 240 * dt;
+        enemy.push -= dt;
+      } else {
+        enemy.x -= enemy.speed * pace * dt;
+      }
+      enemy.drawY = enemy.hover ? enemy.y + Math.sin(this.time * 2.3 + enemy.phase) * 7 : enemy.y;
+      enemy.flash = Math.max(0, enemy.flash - dt);
+    }
+  }
+
+  resolveBreach() {
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      if (enemy.x - enemy.r > this.wardX) continue;
+      if (this.shieldCharges > 0) {
+        this.shieldCharges -= 1;
+        this.events.push("block");
+        this.hurt(enemy, enemy.hp);
+      } else {
+        enemy.dead = true;
+        this.loseLife();
+      }
+    }
+  }
+
+  loseLife() {
     if (this.phase !== "playing") return;
     this.lives -= 1;
-    this.swipe = null;
-    this.shake = reason === "bomb" ? 1 : 0.45;
-    this.events.push(reason === "bomb" ? "bomb" : "life");
+    this.shake = 0.75;
+    this.events.push("life");
     if (this.lives <= 0) {
       this.lives = 0;
       this.phase = "gameover";
-      this.palmHoldMs = 0;
-      this.palmGap = 0;
       this.events.push("gameover");
     }
   }
 
-  simulate(dt) {
-    const gravity = this.height * 2.05;
-    for (const entity of this.entities) {
-      if (entity.frozen) continue;
-      entity.vy += gravity * dt;
-      entity.x += entity.vx * dt;
-      entity.y += entity.vy * dt;
-      entity.rot += entity.vr * dt;
-      if (entity.kind === "half" || entity.kind === "particle") entity.life -= dt;
-    }
-
-    if (this.phase === "playing") {
-      for (const entity of this.entities) {
-        if (entity.kind !== "fruit" || entity.frozen || entity.missed) continue;
-        if (entity.y - entity.r > this.height + 8) {
-          entity.missed = true;
-          this.misses += 1;
-          this.events.push("drop");
-          if (this.misses >= MISSES_PER_LIFE) {
-            this.misses = 0;
-            this.loseLife("miss");
-          }
+  advanceEffects(dt) {
+    for (const effect of this.effects) {
+      effect.life -= dt;
+      if (effect.kind === "bolt" && !effect.spent) {
+        const x0 = effect.x;
+        effect.x += effect.vx * dt;
+        effect.trail.push({ x: effect.x, y: effect.y });
+        if (effect.trail.length > 9) effect.trail.shift();
+        const hit = this.enemies
+          .filter((enemy) => !enemy.dead)
+          .sort((a, b) => a.x - b.x)
+          .find((enemy) => segmentHitsCircle(x0, effect.y, effect.x, effect.y, enemy.x, enemy.drawY, enemy.r + 16));
+        if (hit) {
+          effect.spent = true;
+          effect.life = Math.min(effect.life, 0.08);
+          this.hurt(hit, effect.damage);
+          this.burst(hit.x, hit.drawY, "#ffb089");
         }
+      } else if (effect.kind === "spark") {
+        effect.x += effect.vx * dt;
+        effect.y += effect.vy * dt;
+        effect.vy += 30 * dt;
+      } else if (effect.kind === "gust") {
+        effect.x += 520 * dt;
       }
     }
+    this.effects = this.effects.filter((effect) => effect.life > 0);
+  }
 
-    this.entities = this.entities.filter((entity) => {
-      if (entity.kind === "half" || entity.kind === "particle") {
-        return entity.life > 0 && entity.y < this.height + 80;
-      }
-      if (entity.missed) return false;
-      return entity.y < this.height + entity.r + 80;
-    });
+  maybeSpawn(dt) {
+    this.spawnIn -= dt;
+    if (this.spawnIn > 0 || this.enemies.length >= 4) return;
+    this.spawnEnemy();
+    this.spawnIn = Math.max(1.15, 2.45 - this.spawned * 0.07);
+  }
+
+  spawnEnemy() {
+    const brute = this.spawned % 3 === 2;
+    const top = 210;
+    const bottom = Math.max(top + 40, this.height - 168);
+    const enemy = {
+      id: this.nextId++,
+      kind: brute ? "brute" : "wisp",
+      x: this.width + 36,
+      y: top + Math.random() * (bottom - top),
+      drawY: 0,
+      hp: brute ? 4 : 2,
+      maxHp: brute ? 4 : 2,
+      speed: brute ? 50 : 78,
+      r: brute ? 32 : 22,
+      hover: true,
+      phase: Math.random() * Math.PI * 2,
+      push: 0,
+      flash: 0,
+      dead: false,
+    };
+    enemy.drawY = enemy.y;
+    this.enemies.push(enemy);
+    this.spawned += 1;
   }
 
   snapshot() {
-    const combo = this.swipe && this.time <= this.swipe.until ? this.swipe.count : 0;
     return {
       phase: this.phase,
       mode: this.mode,
       modelLoaded: this.modelLoaded,
       modelDelegate: this.modelDelegate,
-      handDetected: this.handDetected,
-      landmarkCount: this.landmarkCount,
-      palmOpen: this.palmOpen,
-      fingertip: this.fingertip ? { x: this.fingertip.x, y: this.fingertip.y } : null,
-      blade: this.blade ? { x: Math.round(this.blade.x), y: Math.round(this.blade.y) } : null,
-      bladeSpeed: Math.round(this.bladeSpeed),
-      peakSpeed: Math.round(this.peakSpeed),
+      handDetected: this.handCount > 0,
+      handCount: this.handCount,
+      landmarkCounts: this.hands.map((hand) => hand.landmarks.length),
+      sealId: this.sealId,
+      sealName: this.sealName,
+      sealConfidence: Math.round(this.sealConfidence * 1000) / 1000,
+      sealStable: this.sealStable,
+      sealFeatures: this.sealFeatures,
+      sequence: this.sequence.slice(),
+      commits: this.commits.slice(),
+      lastSpell: this.lastSpell,
+      spellsCast: this.spellsCast,
       score: this.score,
       lives: this.lives,
-      misses: this.misses,
-      slicedCount: this.slicedCount,
-      combo,
-      fruitCount: this.entities.filter((e) => e.kind === "fruit").length,
+      damageDealt: this.damageDealt,
+      defeats: this.defeats,
+      shield: this.shieldCharges,
+      enemies: this.enemies.map((enemy) => ({
+        id: enemy.id,
+        kind: enemy.kind,
+        x: Math.round(enemy.x),
+        y: Math.round(enemy.drawY),
+        hp: enemy.hp,
+        maxHp: enemy.maxHp,
+      })),
+      practiced: { ...this.practiced },
       error: this.error ? { kind: this.error.kind, title: this.error.title } : null,
       loadingMessage: this.loadingMessage,
-      palmHold: Math.min(1, this.palmHoldMs / 1000),
       width: this.width,
       height: this.height,
+      spells: SPELLS.map((spell) => ({ id: spell.id, name: spell.name, seals: spell.seals.slice() })),
+      seals: SEALS.map((seal) => ({ id: seal.id, name: seal.name, key: seal.key })),
     };
   }
 }

@@ -3,6 +3,21 @@ import { createAudio } from "./audio.js";
 import { Game } from "./game.js";
 import { render } from "./render.js";
 
+const KEY_SEAL = {
+  1: "stag",
+  q: "stag",
+  2: "serpent",
+  w: "serpent",
+  3: "crane",
+  e: "crane",
+  4: "ox",
+  r: "ox",
+  5: "hare",
+  a: "hare",
+  6: "hawk",
+  s: "hawk",
+};
+
 const canvas = document.querySelector("#view");
 const ctx = canvas.getContext("2d", { alpha: false });
 const video = document.querySelector("#camera");
@@ -15,8 +30,8 @@ const errorTitle = document.querySelector("#error-title");
 const errorBody = document.querySelector("#error-body");
 const over = document.querySelector("#screen-over");
 const finalScore = document.querySelector("#final-score");
-const palmHint = document.querySelector("#palm-hint");
-const palmFill = document.querySelector("#palm-fill");
+const practiceBar = document.querySelector("#practice-bar");
+const practiceCamera = document.querySelector("#practice-camera");
 
 const game = new Game();
 const audio = createAudio();
@@ -46,7 +61,10 @@ function resize() {
 }
 
 function syncOverlay() {
-  overlay.hidden = game.phase === "playing";
+  const field = game.phase === "playing" || game.phase === "practice";
+  overlay.hidden = field;
+  practiceBar.hidden = game.phase !== "practice";
+  if (practiceCamera) practiceCamera.hidden = game.mode === "camera";
   menu.hidden = game.phase !== "menu";
   loading.hidden = game.phase !== "loading";
   errorScreen.hidden = game.phase !== "error";
@@ -56,13 +74,7 @@ function syncOverlay() {
     errorTitle.textContent = game.error.title;
     errorBody.textContent = game.error.body;
   }
-  if (game.phase === "gameover") {
-    finalScore.textContent = String(game.score);
-    const camera = game.mode === "camera";
-    palmHint.hidden = !camera;
-    palmFill.parentElement.hidden = !camera;
-    palmFill.style.width = `${Math.min(100, game.palmHoldMs / 10)}%`;
-  }
+  if (game.phase === "gameover") finalScore.textContent = String(game.score);
 }
 
 function stopCamera() {
@@ -71,7 +83,7 @@ function stopCamera() {
   stopStream(video);
 }
 
-async function bootCamera() {
+async function bootCamera(dest) {
   if (booting) return;
   booting = true;
   audio.unlock();
@@ -114,95 +126,147 @@ async function bootCamera() {
     game.modelLoaded = true;
     game.modelDelegate = tracker.delegate;
     game.mode = "camera";
-    game.start();
-    console.info(`[slice] hand model ready (${tracker.delegate})`);
+    if (dest === "practice") game.startPractice();
+    else game.start();
+    console.info(`[sealcraft] hand model ready (${tracker.delegate})`);
     syncOverlay();
   } finally {
     booting = false;
   }
 }
 
-function playWithMouse() {
+function playWithKeys() {
   audio.unlock();
   stopCamera();
   game.modelLoaded = false;
   game.modelDelegate = null;
-  game.mode = "mouse";
+  game.mode = "keys";
   game.start();
   syncOverlay();
 }
 
+function startPractice() {
+  audio.unlock();
+  stopCamera();
+  game.modelLoaded = false;
+  game.modelDelegate = null;
+  game.mode = "keys";
+  game.startPractice();
+  syncOverlay();
+}
+
 document.querySelector("#start-camera").addEventListener("click", () => {
-  bootCamera();
+  bootCamera("play");
 });
 document.querySelector("#retry-camera").addEventListener("click", () => {
-  bootCamera();
+  bootCamera("play");
 });
-document.querySelector("#play-mouse").addEventListener("click", playWithMouse);
-document.querySelector("#fallback-mouse").addEventListener("click", playWithMouse);
+document.querySelector("#play-keys").addEventListener("click", playWithKeys);
+document.querySelector("#fallback-keys").addEventListener("click", playWithKeys);
+document.querySelector("#practice").addEventListener("click", startPractice);
+document.querySelector("#practice-camera").addEventListener("click", () => {
+  bootCamera("practice");
+});
+document.querySelector("#practice-battle").addEventListener("click", () => {
+  audio.unlock();
+  game.start();
+  syncOverlay();
+});
+document.querySelector("#practice-back").addEventListener("click", () => {
+  stopCamera();
+  game.phase = "menu";
+  syncOverlay();
+});
 document.querySelector("#restart").addEventListener("click", () => {
   audio.unlock();
   game.restart();
   syncOverlay();
 });
 
-window.addEventListener("pointermove", (event) => {
-  if (game.mode !== "mouse" || game.phase !== "playing") return;
-  const rect = canvas.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  if (x < -40 || y < -40 || x > rect.width + 40 || y > rect.height + 40) {
-    game.clearPointer();
+function pressSeal(id) {
+  audio.unlock();
+  game.inputSeal(id);
+}
+
+window.addEventListener("keydown", (event) => {
+  if (event.repeat) return;
+  if (event.key === "Enter" && game.phase === "gameover") {
+    audio.unlock();
+    game.restart();
+    syncOverlay();
     return;
   }
-  game.pointerMove(x, y, performance.now());
+  const id = KEY_SEAL[event.key.toLowerCase()];
+  if (!id) return;
+  if (game.phase !== "playing" && game.phase !== "practice") return;
+  event.preventDefault();
+  pressSeal(id);
 });
 
 window.addEventListener("pointerdown", (event) => {
-  if (game.phase !== "gameover") return;
+  if (event.button !== 0) return;
+  if (game.phase !== "playing" && game.phase !== "practice") return;
   if (event.target.closest("button")) return;
-  audio.unlock();
-  game.restart();
-  syncOverlay();
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const pad = (game.pads || []).find((item) => x >= item.x && y >= item.y && x <= item.x + item.w && y <= item.y + item.h);
+  if (!pad) return;
+  pressSeal(pad.id);
+});
+
+window.addEventListener("pointermove", (event) => {
+  if (game.phase !== "playing" && game.phase !== "practice") {
+    canvas.style.cursor = "default";
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const hot = (game.pads || []).some((item) => x >= item.x && y >= item.y && x <= item.x + item.w && y <= item.y + item.h);
+  canvas.style.cursor = hot ? "pointer" : "default";
 });
 
 window.addEventListener("resize", resize);
 
 window.__game = {
   snapshot: () => game.snapshot(),
-  placeFruit: (x, y, opts) => game.placeFruit(x, y, opts),
-  trace: () => game.trace.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), speed: Math.round(p.speed) })),
-  landmarks: () => (game.rawLandmarks || []).map((p) => ({ x: p.x, y: p.y })),
-  placeBomb: (x, y, opts) => game.placeFruit(x, y, { ...opts, bomb: true }),
+  pads: () => game.pads.map((pad) => ({ id: pad.id, x: pad.x, y: pad.y, w: pad.w, h: pad.h })),
+  placeEnemy: (x, y, opts) => game.placeEnemy(x, y, opts),
+  clearEnemies: () => game.clearEnemies(),
   setSpawning: (on) => game.setSpawning(on),
-  pointerMove: (x, y, t) => game.pointerMove(x, y, t),
-  restart: () => {
-    game.restart();
-    syncOverlay();
-  },
+  pressSeal: (id) => game.inputSeal(id),
+  hands: () =>
+    game.hands.map((hand) => ({
+      handedness: hand.handedness,
+      landmarks: hand.landmarks.map((point) => ({
+        x: Math.round(point.x * 1000) / 1000,
+        y: Math.round(point.y * 1000) / 1000,
+      })),
+    })),
 };
 
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
-  let hand = null;
+  let vision = null;
   let preview = null;
   if (tracker && game.mode === "camera" && grabFrame()) {
     preview = frameGrab;
     try {
-      hand = tracker.detect(frameGrab, now);
+      vision = tracker.detect(frameGrab, now);
     } catch (error) {
-      console.warn("[slice] detect failed", error);
-      hand = { detected: false, landmarkCount: 0, landmarks: null, fingertip: null, palmOpen: false };
+      console.warn("[sealcraft] detect failed", error);
+      vision = { detected: false, handCount: 0, hands: [], frameWidth: 0, frameHeight: 0 };
     }
   }
 
-  const events = game.update(dt, now, hand);
+  const events = game.update(dt, now, vision);
   for (const event of events) audio.play(event);
   render(ctx, game, preview);
   if (game.phase !== "playing") syncOverlay();
-  else if (overlay.hidden === false) syncOverlay();
+  else if (!overlay.hidden || !practiceBar.hidden) syncOverlay();
   requestAnimationFrame(frame);
 }
 
