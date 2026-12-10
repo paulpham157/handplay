@@ -33,39 +33,40 @@ test("classifies synthetic seals and spell recipes", async ({ page }) => {
       const out = mod.classifySeal(mod.syntheticHands(seal.id));
       return { id: seal.id, got: out.id, confidence: out.confidence };
     });
-    const solo = ["serpent", "hare", "ox"].map((id) => {
+    const solo = ["rat", "snake", "ox"].map((id) => {
       const out = mod.classifySeal(mod.syntheticHands(id, { hands: 1 }));
-      return { id, got: out.id, confidence: out.confidence };
+      return { id, got: out.id };
     });
-    const stag = mod.syntheticHands("stag");
-    for (const hand of stag) {
+    const rat = mod.syntheticHands("rat");
+    for (const hand of rat) {
       for (const point of hand.landmarks) {
         point.x += 0.004;
         point.y -= 0.003;
       }
     }
+    const rejected = ["apart", "close", "fists", "stack"].map((id) => mod.classifySeal(mod.syntheticHands(id)).id);
     return {
       main,
       solo,
-      jitter: mod.classifySeal(stag).id,
-      ember: mod.exactSpell(["stag", "serpent"])?.id || null,
-      storm: mod.exactSpell(["hare", "hawk", "stag"])?.id || null,
-      aegis: mod.exactSpell(["crane", "ox"])?.id || null,
-      gale: mod.exactSpell(["ox", "hare"])?.id || null,
-      prefix: mod.prefixedSpell(["hare", "hawk"])?.id || null,
-      lone: mod.exactSpell(["stag"])?.id || null,
+      jitter: mod.classifySeal(rat).id,
+      rejected,
+      ember: mod.exactSpell(["tiger", "snake"])?.id || null,
+      storm: mod.exactSpell(["bird", "dragon", "horse"])?.id || null,
+      aegis: mod.exactSpell(["dog", "ox"])?.id || null,
+      gale: mod.exactSpell(["monkey", "hare"])?.id || null,
+      prefix: mod.prefixedSpell(["bird", "dragon"])?.id || null,
+      lone: mod.exactSpell(["tiger"])?.id || null,
     };
   });
   log("synthetic", report);
+  expect(report.main).toHaveLength(12);
   for (const row of report.main) {
     expect(row.got).toBe(row.id);
     expect(row.confidence).toBeGreaterThan(0.7);
   }
-  for (const row of report.solo) {
-    expect(row.got).toBe(row.id);
-    expect(row.confidence).toBeGreaterThan(0.55);
-  }
-  expect(report.jitter).toBe("stag");
+  for (const row of report.solo) expect(row.got).toBeNull();
+  expect(report.jitter).toBe("rat");
+  expect(report.rejected).toEqual([null, null, null, null]);
   expect(report.ember).toBe("ember");
   expect(report.storm).toBe("storm");
   expect(report.aegis).toBe("aegis");
@@ -77,16 +78,16 @@ test("classifies synthetic seals and spell recipes", async ({ page }) => {
 test("mouse and keys cast a spell that damages an enemy", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("play-keys").click();
-  await page.waitForFunction(() => window.__game.pads().length === 6 && window.__game.snapshot().phase === "playing");
+  await page.waitForFunction(() => window.__game.pads().length === 12 && window.__game.snapshot().phase === "playing");
   await page.evaluate(() => {
     window.__game.setSpawning(false);
     window.__game.clearEnemies();
     window.__game.placeEnemy(700, 360, { hp: 4, maxHp: 4, speed: 0, kind: "brute", r: 34 });
   });
 
-  await clickSeal(page, "stag");
-  await page.waitForFunction(() => window.__game.snapshot().sequence[0] === "stag");
-  await page.keyboard.press("2");
+  await clickSeal(page, "tiger");
+  await page.waitForFunction(() => window.__game.snapshot().sequence[0] === "tiger");
+  await page.keyboard.press("6");
   await page.waitForFunction(() => {
     const snap = window.__game.snapshot();
     return snap.lastSpell === "ember" && snap.damageDealt >= 3;
@@ -103,14 +104,27 @@ test("mouse and keys cast a spell that damages an enemy", async ({ page }) => {
 test("practice shows every seal", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("practice").click();
-  await page.waitForFunction(() => window.__game.snapshot().phase === "practice" && window.__game.pads().length === 6);
+  await page.waitForFunction(() => window.__game.snapshot().phase === "practice" && window.__game.pads().length === 12);
   await page.keyboard.press("1");
-  await page.waitForFunction(() => window.__game.snapshot().practiced.stag === true);
+  await page.waitForFunction(() => window.__game.snapshot().practiced.rat === true);
   await shot(page, "practice-seals.png");
-  for (const key of ["2", "3", "4", "5", "6"]) await page.keyboard.press(key);
+  for (const key of ["2", "3", "4", "5", "6", "7", "8", "9", "0", "Minus", "Equal"]) await page.keyboard.press(key);
   await page.waitForFunction(() => Object.values(window.__game.snapshot().practiced).every(Boolean));
   const snap = await page.evaluate(() => window.__game.snapshot());
-  expect(snap.seals.map((seal) => seal.name)).toEqual(["Stag", "Serpent", "Crane", "Ox", "Hare", "Hawk"]);
+  expect(snap.seals.map((seal) => seal.name)).toEqual([
+    "Chuột",
+    "Trâu",
+    "Hổ",
+    "Thỏ",
+    "Rồng",
+    "Rắn",
+    "Ngựa",
+    "Dê",
+    "Khỉ",
+    "Gà",
+    "Chó",
+    "Heo",
+  ]);
   expect(snap.spells).toHaveLength(4);
   expect(Object.values(snap.practiced).every(Boolean)).toBe(true);
 });
@@ -172,7 +186,7 @@ test("model download failure shows the fallback", async ({ page }) => {
   await shot(page, "fallback-model.png");
 });
 
-test("loads the hand model, sees both hands, and recognizes a seal", async ({ page }) => {
+test("loads the hand model, sees both hands, and leaves an open pose unlocked", async ({ page }) => {
   test.setTimeout(240000);
   page.on("console", (msg) => {
     if (msg.type() === "error" || msg.text().includes("[sealcraft]")) {
@@ -216,9 +230,7 @@ test("loads the hand model, sees both hands, and recognizes a seal", async ({ pa
         return (
           snap.handCount >= 2 &&
           snap.landmarkCounts.length >= 2 &&
-          snap.landmarkCounts.every((count) => count === 21) &&
-          snap.sealStable &&
-          snap.sealId
+          snap.landmarkCounts.every((count) => count === 21)
         );
       },
       null,
@@ -233,6 +245,7 @@ test("loads the hand model, sees both hands, and recognizes a seal", async ({ pa
     throw error;
   }
 
+  await page.waitForTimeout(1500);
   await shot(page, "gameplay-seal-hud.png");
   const after = await page.evaluate(() => window.__game.snapshot());
   log("recognized", {
@@ -245,9 +258,7 @@ test("loads the hand model, sees both hands, and recognizes a seal", async ({ pa
     features: after.sealFeatures,
   });
   expect(after.handCount).toBeGreaterThanOrEqual(2);
-  expect(after.sealId).toBe("stag");
-  expect(after.sealName).toBe("Stag");
-  expect(after.sealConfidence).toBeGreaterThan(0.5);
-  expect(after.commits).toContain("stag");
+  expect(after.sealId).toBeNull();
+  expect(after.commits).toEqual([]);
   expect(after.lives).toBe(3);
 });

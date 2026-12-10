@@ -5,7 +5,7 @@ import {
   exactSpell,
   isPrefix,
   sealName,
-} from "./seals.js";
+} from "./seals.js?v=zodiac13";
 
 const STARTING_LIVES = 3;
 
@@ -85,7 +85,6 @@ export class Game {
     this.liveMiss = 0;
     this.lastCommitAt = -1;
     this.lastCommitId = null;
-    this.hint = "";
   }
 
   setLoading(message) {
@@ -165,10 +164,6 @@ export class Game {
     this.events = [];
     this.time += dt;
     this.wardX = Math.round(clamp(this.width * 0.09, 96, 140));
-    this.hint =
-      this.mode === "keys"
-        ? "Press 1 then 2 to cast Ember Lance."
-        : "Hold each seal steady. Recipes sit along the top.";
 
     if (this.mode !== "camera") {
       this.sealConfidence = Math.max(0, this.sealConfidence - dt * 0.35);

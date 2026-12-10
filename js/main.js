@@ -1,23 +1,23 @@
 import { CAMERA_COPY, classifyCameraError, openCamera, stopStream } from "./camera.js";
 import { createAudio } from "./audio.js";
-import { Game } from "./game.js";
-import { render } from "./render.js";
+import { Game } from "./game.js?v=zodiac13";
+import { render } from "./render.js?v=zodiac13";
 import { WebGLRenderer } from "../vendor/three.module.js";
 import { createBattleView } from "./battle3d.js";
 
 const KEY_SEAL = {
-  1: "stag",
-  q: "stag",
-  2: "serpent",
-  w: "serpent",
-  3: "crane",
-  e: "crane",
-  4: "ox",
-  r: "ox",
-  5: "hare",
-  a: "hare",
-  6: "hawk",
-  s: "hawk",
+  1: "rat",
+  2: "ox",
+  3: "tiger",
+  4: "hare",
+  5: "dragon",
+  6: "snake",
+  7: "horse",
+  8: "ram",
+  9: "monkey",
+  0: "bird",
+  "-": "dog",
+  "=": "boar",
 };
 
 const canvas = document.querySelector("#view");

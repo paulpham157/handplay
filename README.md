@@ -17,8 +17,8 @@ python3 -m http.server 8080
 Open http://localhost:8080.
 
 - **Start camera** needs a user gesture and a secure page (`https` or `localhost`).
-- **Practice seals** shows the six seals, with a diagram and a key for each. Form one, or press its key, and it checks off.
-- **Play with keys** starts a round with no camera. Press `1`–`6` or click a seal along the bottom.
+- **Practice seals** shows the twelve seals, with a picture and a key for each. Form one, or press its key, and it checks off.
+- **Play with keys** starts a round with no camera. Press `1`–`0`, `-`, or `=`, or click a seal along the bottom.
 
 `file://` will not do. Browsers block both ES modules and the camera there.
 
@@ -26,23 +26,29 @@ Open http://localhost:8080.
 
 | Key | Seal | Shape |
 | --- | --- | --- |
-| 1 | Stag | Both hands open, held apart |
-| 2 | Serpent | Point with the index finger |
-| 3 | Crane | Both open hands brought together |
-| 4 | Ox | Both hands closed into fists |
-| 5 | Hare | Pinch the thumb to the index |
-| 6 | Hawk | Open hands, one above the other |
+| 1 | Chuột (Rat) | Index and middle up, the other hand grips them from above |
+| 2 | Trâu (Ox) | Hands crossed sideways, one index pointing up |
+| 3 | Hổ (Tiger) | Both index and middle fingers up together |
+| 4 | Thỏ (Hare) | Index fingers point opposite ways, one above the other |
+| 5 | Rồng (Dragon) | Fingers layered, pinkies down together |
+| 6 | Rắn (Snake) | Hands clasped, fingers interlaced |
+| 7 | Ngựa (Horse) | Index fingertips meet in a peak |
+| 8 | Dê (Ram) | One hand's index and middle up, the other wraps them |
+| 9 | Khỉ (Monkey) | Both hands flat, one laid on the other |
+| 0 | Gà (Bird) | Fingertips meet in a peak, palms apart |
+| - | Chó (Dog) | A loose fist with the other hand flat on top |
+| = | Heo (Boar) | Hands point down, curled fingertips touching |
 
-Letters `Q W E R A S` are the same six seals. A seal has to hold for a few frames above a confidence line before it locks, so a flicker does not enter the chain. The same pose locks once; drop it and form it again to repeat it. Serpent, Hare, and Ox still read from one hand when the other is hidden. The name and a confidence meter stay on screen.
+These are the twelve zodiac seals. A seal has to hold for a few frames above a confidence line before it locks, so a flicker does not enter the chain. The same pose locks once; drop it and form it again to repeat it. Each seal needs both hands. The live seal shows as its picture, with a confidence meter.
 
 ### Spells
 
 | Spell | Recipe | Effect |
 | --- | --- | --- |
-| Ember Lance | Stag · Serpent | A fire bolt into the lead foe |
-| Storm Arc | Hare · Hawk · Stag | Lightning through every foe |
-| Aegis Shell | Crane · Ox | Catches the next foe that reaches the ward |
-| Gale Rush | Ox · Hare | Shoves the wave back and nicks every foe |
+| Ember Lance | Hổ · Rắn | A fire bolt into the lead foe |
+| Storm Arc | Gà · Rồng · Ngựa | Lightning through every foe |
+| Aegis Shell | Chó · Trâu | Catches the next foe that reaches the ward |
+| Gale Rush | Khỉ · Thỏ | Shoves the wave back and nicks every foe |
 
 The recipes are drawn across the top of the battle. The chain you are building is the row of names under the meter. It clears after a few seconds, or when a spell fires. Foes walk in from the right. Three reach the ward and the round is over. Score is 10 for each foe removed.
 
@@ -59,12 +65,13 @@ npm test
 
 What it checks:
 
-- every seal classifies from synthetic landmarks, including one-hand Serpent, Hare, and Ox, and a slightly shifted Stag
+- every seal classifies from synthetic landmarks, a slightly shifted Rat still reads as Rat, and one hand alone does not lock
+- two open hands, open hands held close, two fists held apart, and open hands stacked do not lock a seal
 - the four spell recipes match, and a lone seal does not cast
-- a mouse click and the `2` key cast Ember Lance, and the foe’s health drops
-- practice lists all six seals
+- a mouse click and the `6` key cast Ember Lance, and the foe’s health drops
+- practice lists all twelve seals
 - the hand model loads (GPU, or CPU if GPU init fails)
-- both hands are detected from the fake camera and a seal locks
+- both hands are detected from the fake camera, and that open-hand photograph does not lock a seal
 - permission denied, no camera, an insecure page, and a failed model download each show a message and the key fallback
 
 The photograph is one open hand. Poses it cannot form are covered by the synthetic landmark checks in `tests/play.spec.js`. `window.__game.snapshot()` exposes phase, delegate, both hands, the live seal, confidence, the chain, commits, score, lives, and enemy health. `placeEnemy` drops a foe that does not change the damage rule.
