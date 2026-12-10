@@ -175,7 +175,7 @@ export function classifySeal(hands, frame = {}) {
           id: "crane",
           confidence: clamp(openMean * 0.55 + close * 0.3 + level * 0.15, 0, 1),
         });
-      } else if (dx >= 1.85 && dy <= 1.35) {
+      } else if (dx >= 2.2 && dy <= 1.35) {
         candidates.push({
           id: "stag",
           confidence: clamp(openMean * 0.5 + apart * 0.35 + level * 0.15, 0, 1),

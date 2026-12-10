@@ -2,6 +2,8 @@ import { CAMERA_COPY, classifyCameraError, openCamera, stopStream } from "./came
 import { createAudio } from "./audio.js";
 import { Game } from "./game.js";
 import { render } from "./render.js";
+import { WebGLRenderer } from "../vendor/three.module.js";
+import { createBattleView } from "./battle3d.js";
 
 const KEY_SEAL = {
   1: "stag",
@@ -19,7 +21,8 @@ const KEY_SEAL = {
 };
 
 const canvas = document.querySelector("#view");
-const ctx = canvas.getContext("2d", { alpha: false });
+const ctx = canvas.getContext("2d", { alpha: true });
+const battleCanvas = document.querySelector("#battle");
 const video = document.querySelector("#camera");
 const overlay = document.querySelector("#overlay");
 const menu = document.querySelector("#screen-menu");
@@ -35,6 +38,14 @@ const practiceCamera = document.querySelector("#practice-camera");
 
 const game = new Game();
 const audio = createAudio();
+let battle = null;
+try {
+  const renderer = new WebGLRenderer({ canvas: battleCanvas, antialias: false, alpha: true });
+  battle = createBattleView(renderer);
+} catch (error) {
+  console.warn("[sealcraft] 3D lane unavailable", error);
+  battle = null;
+}
 const frameGrab = document.createElement("canvas");
 const frameGrabCtx = frameGrab.getContext("2d", { alpha: false });
 let tracker = null;
@@ -58,6 +69,7 @@ function resize() {
   canvas.width = Math.round(game.width * dpr);
   canvas.height = Math.round(game.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (battle) battle.resize(game.width, game.height, dpr);
 }
 
 function syncOverlay() {
@@ -264,7 +276,9 @@ function frame(now) {
 
   const events = game.update(dt, now, vision);
   for (const event of events) audio.play(event);
-  render(ctx, game, preview);
+  const lane = game.phase === "playing" || game.phase === "gameover";
+  if (battle && lane) battle.draw(game);
+  render(ctx, game, preview, { lane3d: Boolean(battle) && lane });
   if (game.phase !== "playing") syncOverlay();
   else if (!overlay.hidden || !practiceBar.hidden) syncOverlay();
   requestAnimationFrame(frame);

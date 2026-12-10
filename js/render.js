@@ -572,11 +572,12 @@ function drawKeyBadge(ctx, game) {
   ctx.restore();
 }
 
-export function render(ctx, game, video) {
+export function render(ctx, game, video, options = {}) {
   layout(game);
   const { width, height } = game;
+  const lane3d = options.lane3d && (game.phase === "playing" || game.phase === "gameover");
   ctx.clearRect(0, 0, width, height);
-  drawBackground(ctx, game);
+  if (!lane3d) drawBackground(ctx, game);
 
   ctx.save();
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -588,9 +589,11 @@ export function render(ctx, game, video) {
   if (game.phase === "practice") {
     drawPractice(ctx, game);
   } else if (game.phase === "playing" || game.phase === "gameover") {
-    drawWard(ctx, game);
-    for (const enemy of game.enemies) drawEnemy(ctx, enemy);
-    drawEffects(ctx, game);
+    if (!lane3d) {
+      drawWard(ctx, game);
+      for (const enemy of game.enemies) drawEnemy(ctx, enemy);
+      drawEffects(ctx, game);
+    }
     drawBanner(ctx, game);
   }
   ctx.restore();
