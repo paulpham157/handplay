@@ -5,7 +5,7 @@ import {
   exactSpell,
   isPrefix,
   sealName,
-} from "./seals.js?v=zodiac13";
+} from "./seals.js?v=match1";
 
 const STARTING_LIVES = 3;
 
@@ -53,6 +53,7 @@ export class Game {
     this.effects = [];
     this.floaters = [];
     this.sequence = [];
+    this.sequenceMatches = [];
     this.sequenceTimer = 0;
     this.commits = [];
     this.banner = null;
@@ -80,6 +81,7 @@ export class Game {
     this.nextId = 1;
     this.pending = null;
     this.pendingCount = 0;
+    this.pendingSamples = [];
     this.badRun = 0;
     this.latched = null;
     this.liveMiss = 0;
@@ -181,7 +183,10 @@ export class Game {
 
       if (this.sequence.length) {
         this.sequenceTimer -= dt;
-        if (this.sequenceTimer <= 0) this.sequence = [];
+        if (this.sequenceTimer <= 0) {
+          this.sequence = [];
+          this.sequenceMatches = [];
+        }
       }
     } else {
       this.sealQueue.length = 0;
@@ -237,16 +242,21 @@ export class Game {
       this.sealName = result.name;
       this.sealConfidence = result.confidence;
       this.liveMiss = 0;
-      if (result.id === this.pending) this.pendingCount += 1;
-      else {
+      if (result.id === this.pending) {
+        this.pendingCount += 1;
+        this.pendingSamples.push(result.confidence);
+      } else {
         this.pending = result.id;
         this.pendingCount = 1;
+        this.pendingSamples = [result.confidence];
       }
       this.badRun = 0;
       this.sealStable = this.pendingCount >= 4;
       if (this.sealStable && this.pending !== this.latched) {
+        const samples = this.pendingSamples.slice(0, 4);
+        const match = samples.reduce((sum, value) => sum + value, 0) / samples.length;
         this.latched = this.pending;
-        this.applySeal(this.pending, "camera");
+        this.applySeal(this.pending, "camera", match);
       }
     } else {
       this.noteVisionMiss(result);
@@ -269,6 +279,7 @@ export class Game {
     if (this.badRun >= 3) {
       this.pending = null;
       this.pendingCount = 0;
+      this.pendingSamples = [];
       this.latched = null;
     }
     if (!result) {
@@ -277,7 +288,7 @@ export class Game {
     }
   }
 
-  applySeal(id, source) {
+  applySeal(id, source, match = 1) {
     if (id === this.lastCommitId && this.time - this.lastCommitAt < 0.16) return;
     this.lastCommitAt = this.time;
     this.lastCommitId = id;
@@ -287,6 +298,7 @@ export class Game {
     if (this.commits.length > 12) this.commits.shift();
     this.events.push("seal");
     if (this.phase === "practice") this.practiced[id] = true;
+    const committed = source === "keys" ? 1 : match;
     if (source === "keys") {
       this.sealId = id;
       this.sealName = sealName(id);
@@ -295,27 +307,42 @@ export class Game {
     }
 
     this.sequence.push(id);
+    this.sequenceMatches.push(committed);
     const spell = exactSpell(this.sequence);
     if (spell) {
-      this.cast(spell);
+      const power = this.sequenceMatches.reduce((sum, value) => sum + value, 0) / this.sequenceMatches.length;
+      this.cast(spell, power);
       this.sequence = [];
+      this.sequenceMatches = [];
       this.sequenceTimer = 0;
       return;
     }
-    if (!isPrefix(this.sequence)) this.sequence = isPrefix([id]) ? [id] : [];
-    if (this.sequence.length > 3) this.sequence = this.sequence.slice(-3);
+    if (!isPrefix(this.sequence)) {
+      if (isPrefix([id])) {
+        this.sequence = [id];
+        this.sequenceMatches = [committed];
+      } else {
+        this.sequence = [];
+        this.sequenceMatches = [];
+      }
+    }
+    if (this.sequence.length > 3) {
+      this.sequence = this.sequence.slice(-3);
+      this.sequenceMatches = this.sequenceMatches.slice(-3);
+    }
     this.sequenceTimer = this.sequence.length ? 5 : 0;
   }
 
-  cast(spell) {
+  cast(spell, power = 1) {
     this.lastSpell = spell.id;
     this.spellsCast += 1;
-    this.banner = { text: spell.name, life: 1.2, max: 1.2, color: spell.color };
+    const percent = Math.round(power * 100);
+    this.banner = { text: `${spell.name} ${percent}%`, life: 1.2, max: 1.2, color: spell.color };
     this.events.push(spell.id);
-    if (spell.id === "ember") this.castEmber();
-    else if (spell.id === "storm") this.castStorm();
-    else if (spell.id === "aegis") this.castAegis();
-    else if (spell.id === "gale") this.castGale();
+    if (spell.id === "ember") this.castEmber(power);
+    else if (spell.id === "storm") this.castStorm(power);
+    else if (spell.id === "aegis") this.castAegis(power);
+    else if (spell.id === "gale") this.castGale(power);
   }
 
   foremost() {
@@ -327,7 +354,7 @@ export class Game {
     return best;
   }
 
-  castEmber() {
+  castEmber(power = 1) {
     const target = this.foremost();
     const y = target ? target.drawY : this.height * 0.46;
     this.effects.push({
@@ -335,7 +362,7 @@ export class Game {
       x: this.wardX + 28,
       y,
       vx: 1180,
-      damage: 3,
+      damage: 3 * power,
       life: 1.5,
       max: 1.5,
       trail: [],
@@ -343,7 +370,7 @@ export class Game {
     });
   }
 
-  castStorm() {
+  castStorm(power = 1) {
     this.shake = Math.max(this.shake, 0.35);
     for (const enemy of this.enemies) {
       if (enemy.dead) continue;
@@ -355,28 +382,29 @@ export class Game {
         max: 0.42,
         seed: Math.random() * 20,
       });
-      this.hurt(enemy, 2);
+      this.hurt(enemy, 2 * power);
     }
   }
 
-  castAegis() {
+  castAegis(power = 1) {
     this.shieldCharges = 1;
-    this.shieldTimer = 8;
+    this.shieldTimer = 8 * power;
     this.effects.push({
       kind: "ring",
       x: this.wardX,
       y: this.height * 0.46,
       life: 0.7,
       max: 0.7,
+      power,
     });
   }
 
-  castGale() {
+  castGale(power = 1) {
     for (const enemy of this.enemies) {
       if (enemy.dead) continue;
-      this.hurt(enemy, 1);
-      enemy.x += 120;
-      enemy.push = 0.5;
+      this.hurt(enemy, power);
+      enemy.x += 120 * power;
+      enemy.push = 0.5 * power;
     }
     this.effects.push({ kind: "gust", x: this.wardX, y: this.height * 0.4, life: 0.48, max: 0.48 });
     this.effects.push({ kind: "gust", x: this.wardX + 20, y: this.height * 0.54, life: 0.48, max: 0.48 });

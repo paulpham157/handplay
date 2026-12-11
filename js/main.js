@@ -1,7 +1,7 @@
 import { CAMERA_COPY, classifyCameraError, openCamera, stopStream } from "./camera.js";
 import { createAudio } from "./audio.js";
-import { Game } from "./game.js?v=zodiac13";
-import { render } from "./render.js?v=zodiac13";
+import { Game } from "./game.js?v=match1";
+import { render } from "./render.js?v=match1";
 import { WebGLRenderer } from "../vendor/three.module.js";
 import { createBattleView } from "./battle3d.js";
 

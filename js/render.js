@@ -1,4 +1,4 @@
-import { SEALS, SPELLS, prefixedSpell } from "./seals.js?v=zodiac13";
+import { SEALS, SPELLS, prefixedSpell } from "./seals.js?v=match1";
 
 const poseImages = Object.fromEntries(
   SEALS.map((seal) => {
@@ -222,7 +222,8 @@ function drawEffects(ctx, game) {
       ctx.strokeStyle = "#8ef0d0";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(effect.x, effect.y, 46 + (1 - alpha) * 28, 0, Math.PI * 2);
+      const ring = effect.power ?? 1;
+      ctx.arc(effect.x, effect.y, (46 + (1 - alpha) * 28) * ring, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     } else if (effect.kind === "gust") {
@@ -344,9 +345,12 @@ function drawHud(ctx, game) {
   roundRect(ctx, meterX, 48, meterW, 8, 4);
   ctx.fill();
   const fill = Math.max(0, Math.min(1, game.sealConfidence || 0));
-  ctx.fillStyle = fill >= 0.58 ? "#8ef0d0" : "#f0c27a";
+  ctx.fillStyle = fill >= 0.6 ? "#8ef0d0" : "#f0c27a";
   roundRect(ctx, meterX, 48, Math.max(0, meterW * fill), 8, 4);
   ctx.fill();
+  const markX = meterX + meterW * 0.6;
+  ctx.fillStyle = "#f6f1e7";
+  ctx.fillRect(markX - 1, 45, 2, 14);
   if (width >= 640) {
     ctx.font = "12px 'Avenir Next', 'Segoe UI', sans-serif";
     ctx.fillStyle = "rgba(246, 241, 231, 0.7)";

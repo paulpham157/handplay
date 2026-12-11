@@ -50,6 +50,8 @@ These are the twelve zodiac seals. A seal has to hold for a few frames above a c
 | Aegis Shell | Chó · Trâu | Catches the next foe that reaches the ward |
 | Gale Rush | Khỉ · Thỏ | Shoves the wave back and nicks every foe |
 
+A seal counts from 60%, and spell strength follows the average match of the seals in the recipe.
+
 The recipes are drawn across the top of the battle. The chain you are building is the row of names under the meter. It clears after a few seconds, or when a spell fires. Foes walk in from the right. Three reach the ward and the round is over. Score is 10 for each foe removed.
 
 ## Tests
