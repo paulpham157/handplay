@@ -404,7 +404,7 @@ export class Game {
       if (enemy.dead) continue;
       this.hurt(enemy, power);
       enemy.x += 120 * power;
-      enemy.push = 0.5;
+      enemy.push = 0.5 * power;
     }
     this.effects.push({ kind: "gust", x: this.wardX, y: this.height * 0.4, life: 0.48, max: 0.48 });
     this.effects.push({ kind: "gust", x: this.wardX + 20, y: this.height * 0.54, life: 0.48, max: 0.48 });

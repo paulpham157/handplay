@@ -196,6 +196,28 @@ test("camera ember damage follows the average seal match", async ({ page }) => {
   expect(report.enemyHp).toBeGreaterThan(0);
 });
 
+test("gale follow-through scales with power", async ({ page }) => {
+  await page.goto("/");
+  const report = await page.evaluate(async () => {
+    const { Game } = await import("./js/game.js");
+    function slide(power) {
+      const game = new Game();
+      game.start();
+      game.setSpawning(false);
+      game.placeEnemy(400, 360, { hp: 10, maxHp: 10, speed: 0, r: 22 });
+      const start = game.enemies[0].x;
+      game.castGale(power);
+      const dt = 0.0625;
+      for (let step = 0; step < 16; step += 1) game.update(dt, step * dt);
+      return game.enemies[0].x - start;
+    }
+    return { full: slide(1), half: slide(0.5) };
+  });
+  log("gale-slide", report);
+  expect(report.full).toBe(240);
+  expect(report.half).toBe(120);
+});
+
 test("practice shows every seal", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("practice").click();
