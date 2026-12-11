@@ -4,7 +4,7 @@ A one-screen spell game. You form seals with both hands in front of the webcam, 
 
 Camera frames and landmarks stay on the device. Nothing is uploaded, recorded, or stored, and there is no analytics. The hand-landmarker weights are downloaded once from Google’s MediaPipe host; that download is the model, not the camera.
 
-The player-facing site is static files. There is no build step. Paths are relative, so the same files work at the root of a server and under a GitHub Pages subpath such as `/handplay/`. Playwright is a dev dependency, used only to re-run the tests.
+The 3D lane is a valley with a dusk sky and fog. The player-facing site is static files. There is no build step. Paths are relative, so the same files work at the root of a server and under a GitHub Pages subpath such as `/handplay/`. Playwright is a dev dependency, used only to re-run the tests.
 
 ## Play
 

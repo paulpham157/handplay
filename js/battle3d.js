@@ -8,9 +8,9 @@ import {
   ConeGeometry,
   OctahedronGeometry,
   TorusGeometry,
-  PlaneGeometry,
   Color,
 } from "../vendor/three.module.js";
+import { addValleyScenery } from "./scenery.js";
 
 const LANE_DEPTH = 28;
 const LANE_WIDTH = 8;
@@ -37,19 +37,12 @@ function bodyRadius(enemy) {
 
 export function createBattleView(renderer) {
   const scene = new Scene();
-  scene.background = new Color("#101218");
 
   const camera = new PerspectiveCamera(48, 1, 0.1, 80);
   camera.position.set(0, 3.4, -6.2);
   camera.lookAt(0, 0.6, LANE_DEPTH * 0.42);
 
-  const floor = new Mesh(
-    new PlaneGeometry(LANE_WIDTH + 2.4, LANE_DEPTH + 6),
-    new MeshBasicMaterial({ color: "#1a1420" }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0, LANE_DEPTH * 0.48);
-  scene.add(floor);
+  addValleyScenery(scene, { laneDepth: LANE_DEPTH });
 
   const laneBed = new Mesh(
     new BoxGeometry(LANE_WIDTH, 0.12, LANE_DEPTH + 4),
