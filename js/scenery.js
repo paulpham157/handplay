@@ -41,22 +41,37 @@ function duskDome() {
   return dome;
 }
 
-// Low ridges sit outside the playable width so foes never overlap them.
+const GROUND_Y = -0.1;
+const RIDGE_FOOT = GROUND_Y + 0.02;
+
+// One winding faces the lane from the left. The right side flips it, or the
+// slope points away and the camera culls the whole ridge.
 function ridgeGeometry(side) {
-  const half = 14;
   const segments = 16;
   const positions = [];
   const indices = [];
+  const flip = side > 0;
+  const tri = (a, b, c) => {
+    if (flip) indices.push(a, c, b);
+    else indices.push(a, b, c);
+  };
   for (let i = 0; i <= segments; i += 1) {
     const z = -2 + (i / segments) * 36;
     const wave = Math.sin(i * 0.85 + side) * 0.45 + Math.cos(i * 0.37) * 0.25;
     const innerX = side * 5.4;
     const outerX = side * (10.5 + wave * 0.6);
     const crest = 0.55 + wave + Math.sin(i * 1.3) * 0.18;
-    positions.push(innerX, 0.02, z, outerX, 0.02, z, side * (7.2 + wave * 0.35), Math.max(0.35, crest), z);
+    positions.push(
+      innerX, RIDGE_FOOT, z,
+      outerX, RIDGE_FOOT, z,
+      side * (7.2 + wave * 0.35), Math.max(0.35, crest), z,
+    );
     if (i < segments) {
       const a = i * 3;
-      indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a, a + 2, a + 3, a + 2, a + 5, a + 3);
+      tri(a, a + 3, a + 1);
+      tri(a + 1, a + 3, a + 4);
+      tri(a, a + 2, a + 3);
+      tri(a + 2, a + 5, a + 3);
     }
   }
   const geometry = new BufferGeometry();
@@ -85,7 +100,7 @@ export function addValleyScenery(scene, { laneDepth }) {
     new MeshLambertMaterial({ color: "#3a2a28" }),
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.02, laneDepth * 0.48);
+  ground.position.set(0, GROUND_Y, laneDepth * 0.48);
   scene.add(ground);
 
   const ridgeMat = new MeshLambertMaterial({ color: "#4a342c" });
