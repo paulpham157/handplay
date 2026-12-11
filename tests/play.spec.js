@@ -101,6 +101,101 @@ test("mouse and keys cast a spell that damages an enemy", async ({ page }) => {
   await shot(page, "spell-damage.png");
 });
 
+test("camera ember damage follows the average seal match", async ({ page }) => {
+  await page.goto("/");
+  const report = await page.evaluate(async () => {
+    const seals = await import("./js/seals.js");
+    const gameMod = await import("./js/game.js");
+
+    function perturb(hands, scale, seed) {
+      const posed = hands.map((hand) => ({
+        landmarks: hand.landmarks.map((point) => ({ x: point.x, y: point.y, z: point.z || 0 })),
+      }));
+      let state = seed >>> 0;
+      const rnd = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return (state / 4294967296) * 2 - 1;
+      };
+      for (const hand of posed) {
+        for (const point of hand.landmarks) {
+          point.x += rnd() * scale;
+          point.y += rnd() * scale;
+        }
+      }
+      return posed;
+    }
+
+    function poseInBand(id) {
+      for (let step = 14; step <= 28; step += 1) {
+        const scale = step / 1000;
+        for (let seed = 1; seed <= 200; seed += 1) {
+          const hands = perturb(seals.syntheticHands(id), scale, seed);
+          const out = seals.classifySeal(hands);
+          if (out.id === id && out.confidence >= 0.6 && out.confidence < 0.9) return hands;
+        }
+      }
+      return null;
+    }
+
+    const tiger = poseInBand("tiger");
+    const snake = poseInBand("snake");
+    if (!tiger || !snake) throw new Error("no mid-match tiger and snake pose");
+    const tigerSeen = seals.classifySeal(tiger);
+    const snakeSeen = seals.classifySeal(snake);
+
+    const game = new gameMod.Game();
+    game.mode = "camera";
+    game.start();
+    game.setSpawning(false);
+    game.clearEnemies();
+    game.placeEnemy(700, 360, { hp: 12, maxHp: 12, speed: 0, r: 28 });
+
+    const tigerConfs = [];
+    for (let i = 0; i < 4; i += 1) {
+      tigerConfs.push(seals.classifySeal(tiger).confidence);
+      game.update(0.05, i, { hands: tiger });
+    }
+    const snakeConfs = [];
+    for (let i = 0; i < 4; i += 1) {
+      snakeConfs.push(seals.classifySeal(snake).confidence);
+      game.update(0.05, 10 + i, { hands: snake });
+    }
+    const tigerMatch = tigerConfs.reduce((sum, value) => sum + value, 0) / tigerConfs.length;
+    const snakeMatch = snakeConfs.reduce((sum, value) => sum + value, 0) / snakeConfs.length;
+    const power = (tigerMatch + snakeMatch) / 2;
+
+    let steps = 0;
+    while (game.damageDealt === 0 && steps < 90) {
+      game.update(0.05, 30 + steps, null);
+      steps += 1;
+    }
+
+    return {
+      tigerId: tigerSeen.id,
+      snakeId: snakeSeen.id,
+      tigerConfidence: tigerSeen.confidence,
+      snakeConfidence: snakeSeen.confidence,
+      power,
+      damageDealt: game.damageDealt,
+      lastSpell: game.lastSpell,
+      enemyHp: game.enemies[0] ? game.enemies[0].hp : null,
+      steps,
+    };
+  });
+  log("match-power", report);
+  expect(report.tigerId).toBe("tiger");
+  expect(report.snakeId).toBe("snake");
+  expect(report.tigerConfidence).toBeGreaterThanOrEqual(0.6);
+  expect(report.tigerConfidence).toBeLessThan(0.9);
+  expect(report.snakeConfidence).toBeGreaterThanOrEqual(0.6);
+  expect(report.snakeConfidence).toBeLessThan(0.9);
+  expect(report.power).toBeGreaterThanOrEqual(0.6);
+  expect(report.power).toBeLessThan(0.9);
+  expect(report.lastSpell).toBe("ember");
+  expect(Math.abs(report.damageDealt - 3 * report.power)).toBeLessThanOrEqual(0.05);
+  expect(report.enemyHp).toBeGreaterThan(0);
+});
+
 test("practice shows every seal", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("practice").click();
