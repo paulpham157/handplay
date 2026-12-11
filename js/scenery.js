@@ -5,6 +5,7 @@ import {
   DodecahedronGeometry,
   BufferGeometry,
   Float32BufferAttribute,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   HemisphereLight,
   DirectionalLight,
@@ -15,7 +16,7 @@ import {
 
 const SKY_TOP = "#1b2438";
 const HORIZON = "#c4784a";
-const DOME_RADIUS = 70;
+const DOME_RADIUS = 52;
 
 // Vertex colors blend the dusk stops. One scene.background cannot.
 function duskDome() {
@@ -34,7 +35,7 @@ function duskDome() {
   geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
   const dome = new Mesh(
     geometry,
-    new MeshLambertMaterial({ vertexColors: true, side: BackSide }),
+    new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false }),
   );
   dome.position.set(0, -2, 12);
   return dome;

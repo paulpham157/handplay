@@ -8,7 +8,6 @@ import {
   ConeGeometry,
   OctahedronGeometry,
   TorusGeometry,
-  Color,
 } from "../vendor/three.module.js";
 import { addValleyScenery } from "./scenery.js";
 
