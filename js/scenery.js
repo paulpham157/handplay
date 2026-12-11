@@ -28,7 +28,7 @@ function duskDome() {
   const scratch = new Color();
   for (let i = 0; i < position.count; i += 1) {
     const y = position.getY(i);
-    const t = Math.min(1, Math.max(0, y / 23));
+    const t = Math.min(1, Math.max(0, y / 10));
     scratch.copy(horizon).lerp(top, t);
     scratch.toArray(colors, i * 3);
   }
