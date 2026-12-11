@@ -1,0 +1,239 @@
+import {
+  Scene,
+  PerspectiveCamera,
+  Mesh,
+  MeshBasicMaterial,
+  BoxGeometry,
+  SphereGeometry,
+  ConeGeometry,
+  OctahedronGeometry,
+  TorusGeometry,
+  PlaneGeometry,
+  Color,
+} from "../vendor/three.module.js";
+
+const LANE_DEPTH = 28;
+const LANE_WIDTH = 8;
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+// Simulation x grows toward the far end. The camera sits at the ward.
+function depthOf(simX, game) {
+  const far = Math.max(game.width + 80, game.wardX + 1);
+  const t = clamp((simX - game.wardX) / (far - game.wardX), -0.15, 1.15);
+  return t * LANE_DEPTH;
+}
+
+function acrossOf(drawY, game) {
+  const span = Math.max(game.height, 1);
+  return ((drawY / span) - 0.5) * LANE_WIDTH;
+}
+
+function bodyRadius(enemy) {
+  return Math.max(0.28, enemy.r / 46);
+}
+
+export function createBattleView(renderer) {
+  const scene = new Scene();
+  scene.background = new Color("#101218");
+
+  const camera = new PerspectiveCamera(48, 1, 0.1, 80);
+  camera.position.set(0, 3.4, -6.2);
+  camera.lookAt(0, 0.6, LANE_DEPTH * 0.42);
+
+  const floor = new Mesh(
+    new PlaneGeometry(LANE_WIDTH + 2.4, LANE_DEPTH + 6),
+    new MeshBasicMaterial({ color: "#1a1420" }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0, LANE_DEPTH * 0.48);
+  scene.add(floor);
+
+  const laneBed = new Mesh(
+    new BoxGeometry(LANE_WIDTH, 0.12, LANE_DEPTH + 4),
+    new MeshBasicMaterial({ color: "#241610" }),
+  );
+  laneBed.position.set(0, -0.08, LANE_DEPTH * 0.46);
+  scene.add(laneBed);
+
+  const ward = new Mesh(
+    new TorusGeometry(0.95, 0.07, 10, 28),
+    new MeshBasicMaterial({ color: "#f0c27a" }),
+  );
+  ward.rotation.x = Math.PI / 2;
+  ward.position.set(0, 0.55, 0.4);
+  scene.add(ward);
+
+  const aegis = new Mesh(
+    new SphereGeometry(1.35, 18, 14),
+    new MeshBasicMaterial({ color: "#8ef0d0", transparent: true, opacity: 0.28 }),
+  );
+  aegis.position.set(0, 0.7, 0.4);
+  aegis.visible = false;
+  scene.add(aegis);
+
+  const bodies = new Map();
+  const bolts = [];
+  const boltsFree = [];
+  const sparks = [];
+  const sparksFree = [];
+  const boltsGeom = new ConeGeometry(0.11, 0.46, 8);
+  boltsGeom.rotateX(Math.PI / 2);
+  const sparkGeom = new SphereGeometry(0.06, 6, 6);
+  const stormBar = new Mesh(
+    new BoxGeometry(0.08, 0.08, 1),
+    new MeshBasicMaterial({ color: "#e7ecff" }),
+  );
+  stormBar.visible = false;
+  scene.add(stormBar);
+  const stormLinks = [];
+  const gust = new Mesh(
+    new BoxGeometry(2.4, 0.05, 0.55),
+    new MeshBasicMaterial({ color: "#d7efe6", transparent: true, opacity: 0.55 }),
+  );
+  gust.visible = false;
+  scene.add(gust);
+
+  function takeBolt() {
+    const mesh = boltsFree.pop();
+    if (mesh) {
+      mesh.visible = true;
+      return mesh;
+    }
+    const made = new Mesh(boltsGeom, new MeshBasicMaterial({ color: "#ffb089" }));
+    scene.add(made);
+    return made;
+  }
+
+  function takeSpark() {
+    const mesh = sparksFree.pop();
+    if (mesh) {
+      mesh.visible = true;
+      return mesh;
+    }
+    const made = new Mesh(sparkGeom, new MeshBasicMaterial({ color: "#ffb089" }));
+    scene.add(made);
+    return made;
+  }
+
+  function bodyFor(enemy) {
+    let mesh = bodies.get(enemy.id);
+    if (mesh) return mesh;
+    const radius = bodyRadius(enemy);
+    const geometry = enemy.kind === "brute"
+      ? new OctahedronGeometry(radius, 0)
+      : new SphereGeometry(radius, 14, 12);
+    const color = enemy.kind === "brute" ? "#e39a86" : "#8d7cff";
+    mesh = new Mesh(geometry, new MeshBasicMaterial({ color }));
+    mesh.userData.kind = enemy.kind;
+    scene.add(mesh);
+    bodies.set(enemy.id, mesh);
+    return mesh;
+  }
+
+  function syncEnemies(game) {
+    const live = new Set();
+    for (const enemy of game.enemies) {
+      if (enemy.dead) continue;
+      live.add(enemy.id);
+      const mesh = bodyFor(enemy);
+      const radius = bodyRadius(enemy);
+      mesh.position.set(acrossOf(enemy.drawY, game), radius + 0.08, depthOf(enemy.x, game));
+      if (enemy.kind === "brute") mesh.rotation.y = game.time * 0.4;
+      const flashing = enemy.flash > 0;
+      mesh.material.color.set(flashing ? "#fff6ea" : enemy.kind === "brute" ? "#e39a86" : "#8d7cff");
+    }
+    for (const [id, mesh] of bodies) {
+      if (live.has(id)) continue;
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      bodies.delete(id);
+    }
+  }
+
+  function hidePool(active, free) {
+    while (active.length) {
+      const mesh = active.pop();
+      mesh.visible = false;
+      free.push(mesh);
+    }
+  }
+
+  function syncEffects(game) {
+    hidePool(bolts, boltsFree);
+    hidePool(sparks, sparksFree);
+    const lightning = [];
+    const gusts = [];
+    for (const effect of game.effects) {
+      if (effect.kind === "bolt") {
+        const mesh = takeBolt();
+        mesh.position.set(acrossOf(effect.y, game), 0.55, depthOf(effect.x, game));
+        bolts.push(mesh);
+      } else if (effect.kind === "spark") {
+        const mesh = takeSpark();
+        mesh.material.color.set(effect.color || "#ffb089");
+        mesh.position.set(acrossOf(effect.y, game), 0.4, depthOf(effect.x, game));
+        sparks.push(mesh);
+      } else if (effect.kind === "lightning") {
+        lightning.push(effect);
+      } else if (effect.kind === "gust") {
+        gusts.push(effect);
+      }
+    }
+
+    stormBar.visible = lightning.length > 0;
+    for (const link of stormLinks) link.visible = false;
+    if (lightning.length) {
+      const zs = lightning.map((effect) => depthOf(effect.x, game));
+      const xs = lightning.map((effect) => acrossOf(effect.y, game));
+      const z0 = Math.min(...zs);
+      const z1 = Math.max(...zs);
+      const span = Math.max(0.4, z1 - z0);
+      stormBar.scale.set(1, 1, span);
+      stormBar.position.set(xs.reduce((sum, value) => sum + value, 0) / xs.length, 1.15, (z0 + z1) / 2);
+      lightning.forEach((effect, index) => {
+        let link = stormLinks[index];
+        if (!link) {
+          link = new Mesh(
+            new BoxGeometry(0.05, 1.4, 0.05),
+            new MeshBasicMaterial({ color: "#e7ecff" }),
+          );
+          scene.add(link);
+          stormLinks.push(link);
+        }
+        link.visible = true;
+        link.position.set(acrossOf(effect.y, game), 0.7, depthOf(effect.x, game));
+      });
+    }
+
+    if (gusts.length) {
+      const lead = gusts[0];
+      gust.visible = true;
+      gust.position.set(acrossOf(lead.y, game), 0.35, depthOf(lead.x, game));
+    } else {
+      gust.visible = false;
+    }
+  }
+
+  return {
+    resize(width, height, dpr) {
+      camera.aspect = Math.max(width, 1) / Math.max(height, 1);
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(width, height, false);
+    },
+    draw(game) {
+      const shielded = game.shieldCharges > 0;
+      ward.material.color.set(shielded ? "#8ef0d0" : "#f0c27a");
+      aegis.visible = shielded;
+      if (shielded) aegis.position.z = depthOf(game.wardX, game) + 0.35;
+      ward.position.z = depthOf(game.wardX, game) + 0.35;
+      syncEnemies(game);
+      syncEffects(game);
+      renderer.render(scene, camera);
+    },
+  };
+}

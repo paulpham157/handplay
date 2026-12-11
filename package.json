@@ -1,6 +1,7 @@
 {
   "name": "sealcraft",
   "private": true,
+  "type": "module",
   "version": "1.0.0",
   "description": "Two-hand seal game. Static files, camera stays on the device.",
   "scripts": {

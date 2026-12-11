@@ -1,4 +1,14 @@
-import { SEALS, SPELLS, prefixedSpell, sealName } from "./seals.js";
+import { SEALS, SPELLS, prefixedSpell } from "./seals.js?v=zodiac13";
+
+const poseImages = Object.fromEntries(
+  SEALS.map((seal) => {
+    const img = new Image();
+    img.src = new URL(`../img/seals/${seal.id}.png?v=zodiac13`, import.meta.url).href;
+    return [seal.id, img];
+  }),
+);
+
+let poseBuffer = null;
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -23,27 +33,34 @@ function layout(game) {
   const w = game.width;
   const h = game.height;
   const narrow = w < 900;
-  const padH = Math.max(64, Math.min(92, h * 0.115));
-  const padY = h - padH - 12;
+  const cols = 6;
+  const rows = 2;
+  const gap = 8;
+  const rowGap = 8;
+  const padH = Math.max(72, Math.min(96, h * 0.105));
+  const blockH = rows * padH + rowGap;
+  const padTop = h - blockH - 12;
   const previewW = Math.round(narrow ? Math.min(150, Math.max(112, w * 0.36)) : Math.max(176, Math.min(248, w * 0.19)));
   const previewH = Math.round(previewW * 0.72);
   const previewX = 16;
-  const previewY = Math.max(168, padY - previewH - 10);
-  const gap = 8;
-  // On a narrow screen the pads keep the full width. The preview sits above them.
+  const previewY = Math.max(168, padTop - previewH - 10);
   const padsLeft = !narrow && game.mode === "camera" ? previewX + previewW + 18 : 16;
-  const padW = Math.max(36, (w - 16 - padsLeft - gap * (SEALS.length - 1)) / SEALS.length);
-  game.pads = SEALS.map((seal, index) => ({
-    id: seal.id,
-    name: seal.name,
-    key: seal.key,
-    hint: seal.hint,
-    x: padsLeft + index * (padW + gap),
-    y: padY,
-    w: padW,
-    h: padH,
-  }));
-  game.layout = { previewX, previewY, previewW, previewH, padY, padH };
+  const padW = Math.max(36, (w - 16 - padsLeft - gap * (cols - 1)) / cols);
+  game.pads = SEALS.map((seal, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    return {
+      id: seal.id,
+      name: seal.name,
+      key: seal.key,
+      hint: seal.hint,
+      x: padsLeft + col * (padW + gap),
+      y: padTop + row * (padH + rowGap),
+      w: padW,
+      h: padH,
+    };
+  });
+  game.layout = { previewX, previewY, previewW, previewH, padY: padTop, padH: blockH };
 }
 
 function drawBackground(ctx, game) {
@@ -222,15 +239,20 @@ function drawEffects(ctx, game) {
   }
 }
 
+function nextSealId(game) {
+  const spell = prefixedSpell(game.sequence);
+  if (!spell) return null;
+  return spell.seals[game.sequence.length] || null;
+}
+
 function drawRecipes(ctx, game) {
   const narrow = game.width < 900;
   const progress = prefixedSpell(game.sequence);
   const cols = narrow ? 2 : SPELLS.length;
   const colW = game.width / cols;
-  // Wide screens keep one row under the chain. Narrow screens use two rows
-  // so the seal names do not run together.
-  const nameY = narrow ? 112 : 118;
-  const rowH = narrow ? 44 : 0;
+  const nameY = 118;
+  const icon = narrow ? 52 : 68;
+  const rowH = narrow ? icon + 36 : 0;
   SPELLS.forEach((spell, index) => {
     const col = index % cols;
     const row = Math.floor(index / cols);
@@ -240,19 +262,37 @@ function drawRecipes(ctx, game) {
     const active = progress?.id === spell.id;
     if (active) {
       ctx.fillStyle = "rgba(240, 194, 122, 0.12)";
-      roundRect(ctx, x + 8, y - 18, colW - 16, narrow ? 40 : 48, 10);
+      roundRect(ctx, x + 8, y - 18, colW - 16, icon + 32, 10);
       ctx.fill();
     }
     ctx.textAlign = "center";
     ctx.fillStyle = active ? "#f0c27a" : "#f6f1e7";
     ctx.font = "600 14px 'Avenir Next', 'Segoe UI', sans-serif";
     ctx.fillText(spell.name, cx, y);
-    ctx.fillStyle = "rgba(246, 241, 231, 0.62)";
-    ctx.font = "13px 'Avenir Next', 'Segoe UI', sans-serif";
-    ctx.fillText(spell.seals.map((id) => sealName(id)).join("  ·  "), cx, y + 20);
+    drawRecipePoses(ctx, spell, game, cx, y + 8, icon);
   });
   const rows = Math.ceil(SPELLS.length / cols);
-  return nameY + (rows - 1) * rowH + 28;
+  return nameY + (rows - 1) * rowH + icon + 16;
+}
+
+function drawRecipePoses(ctx, spell, game, cx, y, icon) {
+  const gap = 14;
+  const total = spell.seals.length * icon + (spell.seals.length - 1) * gap;
+  let x = cx - total / 2;
+  const active = prefixedSpell(game.sequence)?.id === spell.id;
+  spell.seals.forEach((id, index) => {
+    let color = "rgba(246, 241, 231, 0.92)";
+    if (active && index < game.sequence.length) color = "#8ef0d0";
+    else if (active && index === game.sequence.length) color = "#f0c27a";
+    drawPoseIcon(ctx, id, x, y, icon, icon, color);
+    if (index < spell.seals.length - 1) {
+      ctx.fillStyle = "rgba(246, 241, 231, 0.45)";
+      ctx.beginPath();
+      ctx.arc(x + icon + gap / 2, y + icon / 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    x += icon + gap;
+  });
 }
 
 function drawBanner(ctx, game) {
@@ -294,10 +334,10 @@ function drawHud(ctx, game) {
   }
 
   ctx.textAlign = "center";
-  const seal = game.sealName || "No seal";
-  ctx.fillStyle = game.sealStable ? "#f0c27a" : "rgba(246, 241, 231, 0.8)";
-  ctx.font = "600 26px Palatino, Georgia, serif";
-  ctx.fillText(seal, width / 2, 36);
+  if (game.sealId) {
+    const live = game.sealStable ? "#f0c27a" : "rgba(246, 241, 231, 0.8)";
+    drawPoseIcon(ctx, game.sealId, width / 2 - 18, 4, 36, 36, live);
+  }
   const meterW = 168;
   const meterX = width / 2 - meterW / 2;
   ctx.fillStyle = "rgba(255,255,255,0.12)";
@@ -314,30 +354,20 @@ function drawHud(ctx, game) {
   }
 
   if (game.sequence.length) {
-    const chips = game.sequence.map((id) => sealName(id));
-    ctx.font = "600 14px 'Avenir Next', 'Segoe UI', sans-serif";
+    const icon = 36;
     const gap = 8;
-    const widths = chips.map((label) => ctx.measureText(label).width + 22);
-    const total = widths.reduce((sum, value) => sum + value, 0) + gap * (chips.length - 1);
+    const total = game.sequence.length * icon + gap * (game.sequence.length - 1);
     let x = width / 2 - total / 2;
-    chips.forEach((label, index) => {
+    game.sequence.forEach((id) => {
       ctx.fillStyle = "rgba(240, 194, 122, 0.16)";
-      roundRect(ctx, x, 70, widths[index], 24, 12);
+      roundRect(ctx, x, 68, icon, icon, 10);
       ctx.fill();
-      ctx.fillStyle = "#f0c27a";
-      ctx.textAlign = "center";
-      ctx.fillText(label, x + widths[index] / 2, 87);
-      x += widths[index] + gap;
+      drawPoseIcon(ctx, id, x + 3, 71, icon - 6, icon - 6, "#f0c27a");
+      x += icon + gap;
     });
   }
 
-  const recipeBottom = drawRecipes(ctx, game);
-  if (game.phase === "playing" && game.time < 6 && game.spellsCast === 0 && !game.sequence.length) {
-    ctx.fillStyle = "rgba(246, 241, 231, 0.78)";
-    ctx.font = "15px 'Avenir Next', 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(game.hint, width / 2, recipeBottom + 22);
-  }
+  drawRecipes(ctx, game);
 
   for (const floater of game.floaters) {
     ctx.globalAlpha = Math.max(0, floater.life / 0.8);
@@ -403,95 +433,76 @@ function drawPreview(ctx, game, video) {
   ctx.restore();
 }
 
-function drawPads(ctx, game) {
-  for (const pad of game.pads) {
-    const hot = pad.id === game.sealId || pad.id === game.pressedPad;
-    ctx.fillStyle = hot ? "rgba(240, 194, 122, 0.22)" : "rgba(8, 10, 16, 0.55)";
-    roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 12);
-    ctx.fill();
-    ctx.strokeStyle = hot ? "#f0c27a" : "rgba(246, 241, 231, 0.18)";
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 12);
-    ctx.stroke();
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f0c27a";
-    ctx.font = "600 12px 'Avenir Next', 'Segoe UI', sans-serif";
-    ctx.fillText(pad.key, pad.x + pad.w / 2, pad.y + 22);
-    ctx.fillStyle = "#f6f1e7";
-    ctx.font = `600 ${pad.w < 78 ? 12 : 14}px Palatino, Georgia, serif`;
-    ctx.fillText(pad.name, pad.x + pad.w / 2, pad.y + pad.h / 2 + 12);
+function drawPoseIcon(ctx, id, x, y, w, h, color) {
+  const img = poseImages[id];
+  if (!img || !img.complete || !img.naturalWidth || w < 8 || h < 8) return;
+  const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = Math.max(1, Math.round(img.naturalWidth * scale));
+  const dh = Math.max(1, Math.round(img.naturalHeight * scale));
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+  if (!poseBuffer) poseBuffer = document.createElement("canvas");
+  if (poseBuffer.width < dw || poseBuffer.height < dh) {
+    poseBuffer.width = Math.max(poseBuffer.width, dw);
+    poseBuffer.height = Math.max(poseBuffer.height, dh);
   }
+  const off = poseBuffer.getContext("2d");
+  off.clearRect(0, 0, dw, dh);
+  off.globalCompositeOperation = "source-over";
+  off.globalAlpha = 1;
+  off.drawImage(img, 0, 0, dw, dh);
+  if (color === "#f0c27a" || color === "#8ef0d0") {
+    off.globalCompositeOperation = "source-atop";
+    off.fillStyle = color;
+    off.globalAlpha = 0.4;
+    off.fillRect(0, 0, dw, dh);
+  }
+  ctx.drawImage(poseBuffer, 0, 0, dw, dh, dx, dy, dw, dh);
 }
 
-function drawHandIcon(ctx, x, y, scale, pose) {
+function drawKeyCap(ctx, key, x, y) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "#f6f1e7";
-  ctx.fillStyle = "rgba(246, 241, 231, 0.08)";
-  ctx.lineWidth = 3;
-  roundRect(ctx, -16, -6, 32, 36, 12);
+  ctx.fillStyle = "rgba(8, 10, 16, 0.78)";
+  roundRect(ctx, x, y, 18, 16, 5);
   ctx.fill();
-  ctx.stroke();
-  const fingers = [-12, -4, 4, 11];
-  fingers.forEach((fx, index) => {
-    let length = pose === "fist" ? 8 : 26;
-    if (pose === "point" && index !== 1) length = 8;
-    if (pose === "pinch" && index === 1) length = 10;
-    ctx.beginPath();
-    ctx.moveTo(fx, -6);
-    ctx.lineTo(fx, -6 - length);
-    ctx.stroke();
-  });
-  ctx.beginPath();
-  if (pose === "pinch") {
-    ctx.moveTo(-16, 4);
-    ctx.quadraticCurveTo(-24, -8, -4, -14);
-  } else if (pose === "fist") {
-    ctx.moveTo(-16, 8);
-    ctx.quadraticCurveTo(-24, 2, -12, 6);
-  } else {
-    ctx.moveTo(-16, 6);
-    ctx.quadraticCurveTo(-28, -2, -20, -16);
-  }
-  ctx.stroke();
+  ctx.fillStyle = "#f0c27a";
+  ctx.font = "700 11px 'Avenir Next', 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(key), x + 9, y + 8);
   ctx.restore();
 }
 
-function drawSealGlyph(ctx, id, cx, cy, scale) {
-  if (id === "stag") {
-    drawHandIcon(ctx, cx - 36 * scale, cy, scale, "open");
-    drawHandIcon(ctx, cx + 36 * scale, cy, scale, "open");
-  } else if (id === "crane") {
-    drawHandIcon(ctx, cx - 16 * scale, cy, scale, "open");
-    drawHandIcon(ctx, cx + 16 * scale, cy, scale, "open");
-  } else if (id === "hawk") {
-    drawHandIcon(ctx, cx, cy - 30 * scale, scale * 0.85, "open");
-    drawHandIcon(ctx, cx, cy + 28 * scale, scale * 0.85, "open");
-  } else if (id === "ox") {
-    drawHandIcon(ctx, cx - 28 * scale, cy, scale, "fist");
-    drawHandIcon(ctx, cx + 28 * scale, cy, scale, "fist");
-  } else if (id === "serpent") {
-    drawHandIcon(ctx, cx - 30 * scale, cy, scale, "point");
-    drawHandIcon(ctx, cx + 30 * scale, cy, scale, "point");
-  } else {
-    drawHandIcon(ctx, cx - 6 * scale, cy, scale, "pinch");
-    drawHandIcon(ctx, cx + 34 * scale, cy + 6 * scale, scale * 0.8, "open");
+function drawPads(ctx, game) {
+  const nextId = nextSealId(game);
+  for (const pad of game.pads) {
+    const held = pad.id === game.sealId || pad.id === game.pressedPad;
+    const next = pad.id === nextId;
+    ctx.fillStyle = next ? "rgba(240, 194, 122, 0.22)" : held ? "rgba(142, 240, 208, 0.16)" : "rgba(8, 10, 16, 0.55)";
+    roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 12);
+    ctx.fill();
+    ctx.strokeStyle = next ? "#f0c27a" : held ? "#8ef0d0" : "rgba(246, 241, 231, 0.18)";
+    ctx.lineWidth = next ? 2.5 : 1.5;
+    roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 12);
+    ctx.stroke();
+    const color = next ? "#f0c27a" : held ? "#8ef0d0" : "#f6f1e7";
+    drawPoseIcon(ctx, pad.id, pad.x + 8, pad.y + 8, pad.w - 16, pad.h - 16, color);
+    drawKeyCap(ctx, pad.key, pad.x + 6, pad.y + 6);
   }
 }
 
 function drawPractice(ctx, game) {
   const { width: w } = game;
-  const top = 78;
+  const bar = document.querySelector("#practice-bar");
+  const barBottom = bar ? bar.getBoundingClientRect().bottom : 72;
+  const top = Math.max(88, Math.round(barBottom) + 14);
   const bottom = game.layout.padY - 16;
   const left = 16;
-  const cols = w < 980 ? 2 : 3;
+  const cols = w < 720 ? 3 : 4;
   const rows = Math.ceil(SEALS.length / cols);
   const gap = 14;
   const cardW = (w - left * 2 - gap * (cols - 1)) / cols;
   const cardH = (bottom - top - gap * (rows - 1)) / rows;
-  const stacked = cardW < 300;
   SEALS.forEach((seal, index) => {
     const col = index % cols;
     const row = Math.floor(index / cols);
@@ -502,81 +513,26 @@ function drawPractice(ctx, game) {
     ctx.fillStyle = live ? "rgba(240, 194, 122, 0.14)" : "rgba(8, 10, 16, 0.45)";
     roundRect(ctx, x, y, cardW, cardH, 16);
     ctx.fill();
-    ctx.strokeStyle = live ? "#f0c27a" : "rgba(246, 241, 231, 0.12)";
-    ctx.lineWidth = live ? 2 : 1;
+    ctx.strokeStyle = done ? "#8ef0d0" : live ? "#f0c27a" : "rgba(246, 241, 231, 0.12)";
+    ctx.lineWidth = live || done ? 2 : 1;
     roundRect(ctx, x, y, cardW, cardH, 16);
     ctx.stroke();
     ctx.save();
     roundRect(ctx, x, y, cardW, cardH, 16);
     ctx.clip();
-    if (stacked) {
-      drawSealGlyph(ctx, seal.id, x + cardW / 2, y + Math.min(64, cardH * 0.32), Math.min(0.62, cardH / 320));
-      ctx.textAlign = "center";
-      ctx.font = "600 12px 'Avenir Next', 'Segoe UI', sans-serif";
-      ctx.fillStyle = done ? "#8ef0d0" : "#f0c27a";
-      ctx.fillText(done ? "Formed" : `KEY ${seal.key}`, x + cardW / 2, y + cardH * 0.62);
-      ctx.fillStyle = "#f6f1e7";
-      ctx.font = "500 22px Palatino, Georgia, serif";
-      ctx.fillText(seal.name, x + cardW / 2, y + cardH * 0.62 + 26);
-      ctx.fillStyle = "rgba(246, 241, 231, 0.75)";
-      ctx.font = "13px 'Avenir Next', 'Segoe UI', sans-serif";
-      wrapText(ctx, seal.hint, x + cardW / 2, y + cardH * 0.62 + 46, cardW - 20, 16);
-    } else {
-      drawSealGlyph(ctx, seal.id, x + 78, y + cardH * 0.55, Math.min(1, cardH / 210));
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#f0c27a";
-      ctx.font = "600 13px 'Avenir Next', 'Segoe UI', sans-serif";
-      ctx.fillText(`KEY ${seal.key}`, x + 148, y + 36);
-      ctx.fillStyle = "#f6f1e7";
-      ctx.font = "500 32px Palatino, Georgia, serif";
-      ctx.fillText(seal.name, x + 148, y + 72);
-      ctx.fillStyle = "rgba(246, 241, 231, 0.75)";
-      ctx.font = "15px 'Avenir Next', 'Segoe UI', sans-serif";
-      wrapText(ctx, seal.hint, x + 148, y + 100, Math.max(40, cardW - 170), 20);
-      if (done) {
-        ctx.fillStyle = "#8ef0d0";
-        ctx.font = "600 13px 'Avenir Next', 'Segoe UI', sans-serif";
-        ctx.fillText("Formed", x + 148, y + cardH - 22);
-      }
-    }
+    const color = done ? "#8ef0d0" : live ? "#f0c27a" : "#f6f1e7";
+    drawPoseIcon(ctx, seal.id, x + 16, y + 18, cardW - 32, cardH - 28, color);
+    drawKeyCap(ctx, seal.key, x + 12, y + 12);
     ctx.restore();
   });
 }
 
-function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-  const words = text.split(" ");
-  let line = "";
-  let dy = 0;
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width > maxWidth && line) {
-      ctx.fillText(line, x, y + dy);
-      line = word;
-      dy += lineHeight;
-    } else {
-      line = next;
-    }
-  }
-  if (line) ctx.fillText(line, x, y + dy);
-}
-
-function drawKeyBadge(ctx, game) {
-  ctx.save();
-  ctx.fillStyle = "rgba(8, 10, 16, 0.55)";
-  roundRect(ctx, 16, game.layout.padY - 42, 168, 30, 15);
-  ctx.fill();
-  ctx.fillStyle = "#f0c27a";
-  ctx.font = "600 13px 'Avenir Next', 'Segoe UI', sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText("Keys and mouse", 30, game.layout.padY - 22);
-  ctx.restore();
-}
-
-export function render(ctx, game, video) {
+export function render(ctx, game, video, options = {}) {
   layout(game);
   const { width, height } = game;
+  const lane3d = options.lane3d && (game.phase === "playing" || game.phase === "gameover");
   ctx.clearRect(0, 0, width, height);
-  drawBackground(ctx, game);
+  if (!lane3d) drawBackground(ctx, game);
 
   ctx.save();
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -588,9 +544,11 @@ export function render(ctx, game, video) {
   if (game.phase === "practice") {
     drawPractice(ctx, game);
   } else if (game.phase === "playing" || game.phase === "gameover") {
-    drawWard(ctx, game);
-    for (const enemy of game.enemies) drawEnemy(ctx, enemy);
-    drawEffects(ctx, game);
+    if (!lane3d) {
+      drawWard(ctx, game);
+      for (const enemy of game.enemies) drawEnemy(ctx, enemy);
+      drawEffects(ctx, game);
+    }
     drawBanner(ctx, game);
   }
   ctx.restore();
@@ -598,7 +556,6 @@ export function render(ctx, game, video) {
   if (game.phase === "playing" || game.phase === "gameover") drawHud(ctx, game);
   if (game.phase === "playing" || game.phase === "practice" || game.phase === "gameover") {
     if (game.mode === "camera") drawPreview(ctx, game, video);
-    else if (game.phase === "playing") drawKeyBadge(ctx, game);
     if (game.phase !== "gameover") drawPads(ctx, game);
   }
 
