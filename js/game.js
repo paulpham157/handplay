@@ -5,7 +5,7 @@ import {
   exactSpell,
   isPrefix,
   sealName,
-} from "./seals.js?v=zodiac13";
+} from "./seals.js?v=match1";
 
 const STARTING_LIVES = 3;
 

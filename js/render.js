@@ -1,4 +1,4 @@
-import { SEALS, SPELLS, prefixedSpell } from "./seals.js?v=zodiac13";
+import { SEALS, SPELLS, prefixedSpell } from "./seals.js?v=match1";
 
 const poseImages = Object.fromEntries(
   SEALS.map((seal) => {

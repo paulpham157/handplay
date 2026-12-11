@@ -322,67 +322,110 @@ function analyzeHand(lm) {
   };
 }
 
-function hit(ok, score) {
-  return ok ? score : 0;
+// A clause that used to be a hard line. At the old line the ramp is 1.
+function above(value, line) {
+  if (!(line > 0)) return 0;
+  return clamp(value / line, 0, 1);
+}
+
+// Full at or under the line, and 0 at 1.67 times the line.
+function below(value, line) {
+  if (!(line > 0)) return 0;
+  if (value <= line) return 1;
+  return clamp((line * 1.67 - value) / (line * 0.67), 0, 1);
+}
+
+function failRamp(shape) {
+  return clamp(1 - shape, 0, 1);
+}
+
+function oppositeIndex(a, b) {
+  const left = Math.sign(a);
+  const right = Math.sign(b);
+  return left !== 0 && right !== 0 && left !== right ? 1 : 0;
+}
+
+// Full when the tip is on the required side of the wrist, 0 at 0.67 palm widths past it.
+function tipSide(tipY, wristY, palm, tipAbove) {
+  const delta = (tipY - wristY) / palm;
+  const past = tipAbove ? delta : -delta;
+  if (past <= 0) return 1;
+  return clamp((0.67 - past) / 0.67, 0, 1);
 }
 
 function scoreSeals(pair) {
   const { upper, lower, dx, dy, palm, hands } = pair;
-  const indexGap = dist(hands[0].lm[8], hands[1].lm[8]) / palm;
-  const middleGap = dist(hands[0].lm[12], hands[1].lm[12]) / palm;
-  const pinkyGap = dist(hands[0].lm[20], hands[1].lm[20]) / palm;
-  const fingerGap = [8, 12, 16].reduce((sum, index) => sum + dist(hands[0].lm[index], hands[1].lm[index]), 0) / (3 * palm);
+  const [first, second] = hands;
+  const indexGap = dist(first.lm[8], second.lm[8]) / palm;
+  const middleGap = dist(first.lm[12], second.lm[12]) / palm;
+  const pinkyGap = dist(first.lm[20], second.lm[20]) / palm;
+  const fingerGap = [8, 12, 16].reduce((sum, index) => sum + dist(first.lm[index], second.lm[index]), 0) / (3 * palm);
   const sideCount = hands.reduce(
     (count, hand) =>
-      count + ["index", "middle", "ring", "pinky"].filter((name) => hand.fingers[name].side > 0.55).length,
+      count +
+      ["index", "middle", "ring", "pinky"].reduce((sum, name) => sum + above(hand.fingers[name].side, 0.55), 0),
     0,
   );
-  const upIndexes = hands.filter((hand) => hand.fingers.index.up > 0.6 && hand.fingers.middle.up < 0.45);
+  const sides = clamp(sideCount / 4, 0, 1);
+  const twoOf = (hand) => above(hand.two, 0.7);
+  const curlOf = (hand) => above(hand.curl, 0.7);
+  const flatOf = (hand) => above(hand.flat, 0.65);
+  const upIndex = (hand) => Math.min(above(hand.fingers.index.up, 0.6), below(hand.fingers.middle.up, 0.45));
+  const assign = (left, right) => Math.max(left, right);
 
   return {
-    rat: hit(lower.two > 0.7 && upper.curl > 0.7 && dy > 1.1 && dx < 2.4, 0.86),
-    ram: hit(
-      hands.filter((hand) => hand.two > 0.7).length === 1 &&
-        hands.filter((hand) => hand.curl > 0.7).length === 1 &&
-        dy < 0.75 &&
-        dx < 2.4,
-      0.86,
+    rat: Math.min(above(lower.two, 0.7), above(upper.curl, 0.7), above(dy, 1.1), below(dx, 2.4)),
+    ram: assign(
+      Math.min(twoOf(first), failRamp(curlOf(first)), curlOf(second), failRamp(twoOf(second)), below(dy, 0.75), below(dx, 2.4)),
+      Math.min(twoOf(second), failRamp(curlOf(second)), curlOf(first), failRamp(twoOf(first)), below(dy, 0.75), below(dx, 2.4)),
     ),
-    tiger: hit(hands.every((hand) => hand.two > 0.7) && indexGap < 1.35 && middleGap < 1.35 && dy < 0.8, 0.88),
-    horse: hit(hands.every((hand) => hand.one > 0.65) && indexGap < 1.05 && hands.every((hand) => hand.lm[8].y < hand.wrist.y), 0.88),
-    bird: hit(
-      hands.every((hand) => Math.min(hand.fingers.index.up, hand.fingers.middle.up, hand.fingers.ring.up) > 0.65) &&
-        dx > 1.6 &&
-        fingerGap < 1.7 &&
-        fingerGap < dx * 0.6,
-      0.86,
+    tiger: Math.min(...hands.map((hand) => above(hand.two, 0.7)), below(indexGap, 1.35), below(middleGap, 1.35), below(dy, 0.8)),
+    horse: Math.min(
+      ...hands.map((hand) => above(hand.one, 0.65)),
+      below(indexGap, 1.05),
+      ...hands.map((hand) => tipSide(hand.lm[8].y, hand.wrist.y, hand.palm, true)),
     ),
-    snake: hit(hands.every((hand) => hand.curl > 0.75) && dx < 1.2 && dy < 0.7, 0.9),
-    boar: hit(
-      hands.every((hand) => hand.downPair > 0.6) &&
-        indexGap < 1.15 &&
-        dx > 1.3 &&
-        hands.every((hand) => hand.wrist.y < hand.lm[8].y),
-      0.86,
+    bird: Math.min(
+      ...hands.map((hand) => above(Math.min(hand.fingers.index.up, hand.fingers.middle.up, hand.fingers.ring.up), 0.65)),
+      above(dx, 1.6),
+      below(fingerGap, 1.7),
+      below(fingerGap, dx * 0.6),
     ),
-    dragon: hit(
-      hands.every((hand) => hand.pinkyDown > 0.6 && hand.fingers.index.up < 0.45) &&
-        pinkyGap < 1.15 &&
-        dx > 1.4,
-      0.86,
+    snake: Math.min(...hands.map((hand) => above(hand.curl, 0.75)), below(dx, 1.2), below(dy, 0.7)),
+    boar: Math.min(
+      ...hands.map((hand) => above(hand.downPair, 0.6)),
+      below(indexGap, 1.15),
+      above(dx, 1.3),
+      ...hands.map((hand) => tipSide(hand.lm[8].y, hand.wrist.y, hand.palm, false)),
     ),
-    monkey: hit(hands.every((hand) => hand.flat > 0.65) && dy > 0.9 && dx < 1.3, 0.88),
-    dog: hit(
-      upper.flat > 0.65 && lower.curl > 0.7 && hands.filter((hand) => hand.flat > 0.65).length === 1 && dy > 0.7,
-      0.86,
+    dragon: Math.min(
+      ...hands.map((hand) => Math.min(above(hand.pinkyDown, 0.6), below(hand.fingers.index.up, 0.45))),
+      below(pinkyGap, 1.15),
+      above(dx, 1.4),
     ),
-    hare: hit(
-      hands.every((hand) => Math.abs(hand.indexSide) > 0.6 && hand.fingers.index.up < 0.45) &&
-        Math.sign(hands[0].indexSide) !== Math.sign(hands[1].indexSide) &&
-        hands.every((hand) => hand.fingers.middle.reach < 0.45),
-      0.86,
+    monkey: Math.min(...hands.map((hand) => above(hand.flat, 0.65)), above(dy, 0.9), below(dx, 1.3)),
+    dog: Math.min(
+      above(upper.flat, 0.65),
+      above(lower.curl, 0.7),
+      assign(
+        Math.min(flatOf(first), failRamp(flatOf(second))),
+        Math.min(flatOf(second), failRamp(flatOf(first))),
+      ),
+      above(dy, 0.7),
     ),
-    ox: hit(upIndexes.length === 1 && sideCount >= 4 && dy > 0.4, 0.84),
+    hare: Math.min(
+      ...hands.map((hand) => Math.min(above(Math.abs(hand.indexSide), 0.6), below(hand.fingers.index.up, 0.45))),
+      oppositeIndex(first.indexSide, second.indexSide),
+      ...hands.map((hand) => below(hand.fingers.middle.reach, 0.45)),
+    ),
+    ox: Math.min(
+      assign(
+        Math.min(upIndex(first), failRamp(upIndex(second))),
+        Math.min(upIndex(second), failRamp(upIndex(first))),
+      ),
+      sides,
+      above(dy, 0.4),
+    ),
   };
 }
 
@@ -411,11 +454,8 @@ export function classifySeal(hands, frame = {}) {
     dy: round(dy),
     scores: Object.fromEntries(Object.entries(scores).map(([id, score]) => [id, round(score)])),
   };
-  const ranked = Object.entries(scores)
-    .filter(([, score]) => score >= 0.72)
-    .sort((a, b) => b[1] - a[1]);
-  if (!ranked.length) return empty(features);
-  if (ranked.length > 1 && ranked[0][1] - ranked[1][1] < 0.08) return empty(features);
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  if (ranked[0][1] < 0.6 || ranked[0][1] - ranked[1][1] < 0.12) return empty(features);
   const [id, confidence] = ranked[0];
   return { id, name: sealName(id), confidence, features };
 }
