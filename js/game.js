@@ -28,6 +28,23 @@ function segmentHitsCircle(x1, y1, x2, y2, cx, cy, r) {
   return Math.hypot(px - cx, py - cy) <= r;
 }
 
+function timeInBand(start, end, cycle, band) {
+  let span = end - start;
+  if (!(span > 0) || !(cycle > 0) || !(band > 0)) return 0;
+  if (band >= cycle) return span;
+  const whole = Math.floor(span / cycle);
+  let covered = whole * band;
+  span -= whole * cycle;
+  let pos = start % cycle;
+  if (pos < 0) pos += cycle;
+  const first = Math.min(span, cycle - pos);
+  const lead = Math.min(pos + first, band) - pos;
+  if (lead > 0) covered += lead;
+  const rest = span - first;
+  if (rest > 0) covered += Math.min(rest, band);
+  return covered;
+}
+
 export class Game {
   constructor() {
     this.phase = "menu";
@@ -467,21 +484,23 @@ export class Game {
   forwardStep(enemy, dt) {
     const speed = enemy.speed;
     if (!enemy.hover) return speed * dt;
+    const end = this.time + enemy.phase;
+    const start = end - dt;
     if (enemy.kind === "toad") {
-      const cycle = 1.1;
-      const leap = 0.28;
-      const along = (this.time + enemy.phase) % cycle;
-      return along < leap ? speed * (cycle / leap) * dt : 0;
+      const cycle = 1;
+      const leap = 0.25;
+      const jumping = Math.min(dt, Math.max(0, timeInBand(start, end, cycle, leap)));
+      return speed * (cycle / leap) * jumping;
     }
     if (enemy.kind === "hound") {
-      const trot = 0.9;
-      const sprint = 0.5;
+      const trot = 1.25;
+      const sprint = 0.75;
       const cycle = trot + sprint;
-      const along = (this.time + enemy.phase) % cycle;
       const easy = 0.62;
       const fast = 1.68;
       const share = speed * cycle / (trot * easy + sprint * fast);
-      return (along < trot ? share * easy : share * fast) * dt;
+      const trotting = Math.min(dt, Math.max(0, timeInBand(start, end, cycle, trot)));
+      return share * (easy * trotting + fast * (dt - trotting));
     }
     return speed * dt;
   }

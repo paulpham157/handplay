@@ -134,7 +134,7 @@ test("each kind moves its own way, toward the ward, inside the lane", async ({ p
       return count;
     }
 
-    function watch(kind) {
+    function watch(kind, phase) {
       const game = new Game();
       game.start();
       game.setSpawning(false);
@@ -146,6 +146,8 @@ test("each kind moves its own way, toward the ward, inside the lane", async ({ p
         else game.clearEnemies();
       }
       if (!foe) return { id: kind, missing: true };
+      if (phase !== undefined) foe.phase = phase;
+      const pace = Math.min(1.65, Math.max(1, 1 + game.spawned * 0.035));
       const seconds = kind === "bat" ? 4 : 8;
       const steps = Math.round(seconds / 0.05);
       const across = [];
@@ -173,24 +175,56 @@ test("each kind moves its own way, toward the ward, inside the lane", async ({ p
         stepMin,
         stepMax,
         rate: (startX - foe.x) / seconds,
+        pace,
         retreated,
         leftLane,
         alive: game.enemies.includes(foe),
       };
     }
 
-    return MONSTERS.map((monster) => watch(monster.id));
+    const rows = MONSTERS.map((monster) => watch(monster.id));
+    const sweep = {};
+    for (const kind of ["toad", "hound"]) {
+      const speed = MONSTERS.find((monster) => monster.id === kind).speed;
+      let ratioMin = Infinity;
+      let ratioMax = -Infinity;
+      let worstSit = -Infinity;
+      let weakestLeap = Infinity;
+      let slowest = Infinity;
+      let leastContrast = Infinity;
+      let broken = 0;
+      let pace = 0;
+      for (let i = 0; i < 200; i += 1) {
+        const row = watch(kind, (i / 200) * Math.PI * 2);
+        if (row.missing || row.retreated || row.leftLane || !row.alive) {
+          broken += 1;
+          continue;
+        }
+        const ratio = row.rate / (speed * row.pace);
+        if (ratio < ratioMin) ratioMin = ratio;
+        if (ratio > ratioMax) ratioMax = ratio;
+        if (row.stepMin > worstSit) worstSit = row.stepMin;
+        if (row.stepMax < weakestLeap) weakestLeap = row.stepMax;
+        if (row.stepMin < slowest) slowest = row.stepMin;
+        if (!(row.stepMin > 0)) leastContrast = 0;
+        else if (row.stepMax / row.stepMin < leastContrast) leastContrast = row.stepMax / row.stepMin;
+        pace = row.pace;
+      }
+      sweep[kind] = { ratioMin, ratioMax, worstSit, weakestLeap, slowest, leastContrast, broken, pace };
+    }
+    return { rows, sweep };
   });
-  log("move", report);
-  const byId = Object.fromEntries(report.map((row) => [row.id, row]));
-  for (const row of report) {
+  log("move", report.rows);
+  log("pace", report.sweep);
+  const byId = Object.fromEntries(report.rows.map((row) => [row.id, row]));
+  for (const row of report.rows) {
     expect(row.missing).toBeUndefined();
     expect(row.retreated).toBe(false);
     expect(row.leftLane).toBe(false);
     expect(row.alive).toBe(true);
     const speed = ROSTER.find((monster) => monster.id === row.id).speed;
-    expect(row.rate).toBeGreaterThan(speed * 0.95);
-    expect(row.rate).toBeLessThan(speed * 1.7);
+    expect(row.rate).toBeGreaterThan(speed * row.pace * 0.99);
+    expect(row.rate).toBeLessThan(speed * row.pace * 1.01);
   }
   for (const id of ["brute", "oni", "toad", "hound"]) expect(byId[id].ySpan).toBeLessThan(1);
   for (const id of ["brute", "oni"]) expect(byId[id].stepMax - byId[id].stepMin).toBeLessThan(0.05);
@@ -207,6 +241,15 @@ test("each kind moves its own way, toward the ward, inside the lane", async ({ p
   expect(byId.toad.stepMax).toBeGreaterThan(4);
   expect(byId.hound.stepMin).toBeGreaterThan(0.2);
   expect(byId.hound.stepMax).toBeGreaterThan(byId.hound.stepMin * 2.5);
+  for (const kind of ["toad", "hound"]) {
+    expect(report.sweep[kind].broken).toBe(0);
+    expect(report.sweep[kind].ratioMin).toBeGreaterThan(0.99);
+    expect(report.sweep[kind].ratioMax).toBeLessThan(1.01);
+  }
+  expect(report.sweep.toad.worstSit).toBeLessThan(0.05);
+  expect(report.sweep.toad.weakestLeap).toBeGreaterThan(4);
+  expect(report.sweep.hound.slowest).toBeGreaterThan(0.2);
+  expect(report.sweep.hound.leastContrast).toBeGreaterThan(2.5);
 });
 
 test("ember lance hits a moving lead foe of every kind", async ({ page }) => {
