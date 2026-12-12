@@ -6,6 +6,7 @@ import {
   isPrefix,
   sealName,
 } from "./seals.js?v=match1";
+import { kindForSpawn, monsterById } from "./monsters.js";
 
 const STARTING_LIVES = 3;
 
@@ -142,16 +143,18 @@ export class Game {
 
   placeEnemy(x, y, opts = {}) {
     const hp = opts.hp ?? 2;
+    const kind = opts.kind || "wisp";
+    const roster = monsterById(kind);
     const enemy = {
       id: this.nextId++,
-      kind: opts.kind || "wisp",
+      kind,
       x,
       y,
       drawY: y,
       hp,
       maxHp: opts.maxHp ?? hp,
       speed: opts.speed ?? 0,
-      r: opts.r ?? (opts.kind === "brute" ? 32 : 22),
+      r: opts.r ?? roster?.r ?? 22,
       hover: opts.hover === true,
       phase: Math.random() * Math.PI * 2,
       push: 0,
@@ -423,7 +426,7 @@ export class Game {
       this.defeats += 1;
       this.events.push("defeat");
       this.floaters.push({ text: "+10", x: enemy.x, y: enemy.drawY - enemy.r, life: 0.8 });
-      this.burst(enemy.x, enemy.drawY, enemy.kind === "brute" ? "#e7a090" : "#c9c2ff");
+      this.burst(enemy.x, enemy.drawY, monsterById(enemy.kind)?.color || "#c9c2ff");
     } else {
       this.floaters.push({ text: `-${dealt}`, x: enemy.x, y: enemy.drawY - enemy.r, life: 0.7 });
     }
@@ -454,11 +457,48 @@ export class Game {
         enemy.x += 240 * dt;
         enemy.push -= dt;
       } else {
-        enemy.x -= enemy.speed * pace * dt;
+        enemy.x -= this.forwardStep(enemy, dt) * pace;
       }
-      enemy.drawY = enemy.hover ? enemy.y + Math.sin(this.time * 2.3 + enemy.phase) * 7 : enemy.y;
+      enemy.drawY = this.laneY(enemy);
       enemy.flash = Math.max(0, enemy.flash - dt);
     }
+  }
+
+  forwardStep(enemy, dt) {
+    const speed = enemy.speed;
+    if (!enemy.hover) return speed * dt;
+    if (enemy.kind === "toad") {
+      const cycle = 1.1;
+      const leap = 0.28;
+      const along = (this.time + enemy.phase) % cycle;
+      return along < leap ? speed * (cycle / leap) * dt : 0;
+    }
+    if (enemy.kind === "hound") {
+      const trot = 0.9;
+      const sprint = 0.5;
+      const cycle = trot + sprint;
+      const along = (this.time + enemy.phase) % cycle;
+      const easy = 0.62;
+      const fast = 1.68;
+      const share = speed * cycle / (trot * easy + sprint * fast);
+      return (along < trot ? share * easy : share * fast) * dt;
+    }
+    return speed * dt;
+  }
+
+  laneY(enemy) {
+    if (!enemy.hover) return enemy.y;
+    const floor = 150;
+    const ceiling = this.height - 108;
+    const span = Math.max(0, ceiling - floor);
+    const center = floor + span / 2;
+    const phase = this.time + enemy.phase;
+    let y = enemy.y;
+    if (enemy.kind === "wisp") y = enemy.y + Math.sin(phase * 2.3) * 7;
+    else if (enemy.kind === "bat") y = center + Math.sin(phase * 2.6) * span * 0.46;
+    else if (enemy.kind === "serpent") y = enemy.y + Math.sin(phase * 7.5) * 18;
+    else if (enemy.kind === "lantern") y = center + Math.sin(phase * 0.55) * span * 0.4;
+    return clamp(y, floor, ceiling);
   }
 
   resolveBreach() {
@@ -499,7 +539,7 @@ export class Game {
         const hit = this.enemies
           .filter((enemy) => !enemy.dead)
           .sort((a, b) => a.x - b.x)
-          .find((enemy) => segmentHitsCircle(x0, effect.y, effect.x, effect.y, enemy.x, enemy.drawY, enemy.r + 16));
+          .find((enemy) => segmentHitsCircle(x0, effect.y, effect.x, effect.y, enemy.x, effect.y, enemy.r + 16));
         if (hit) {
           effect.spent = true;
           effect.life = Math.min(effect.life, 0.08);
@@ -525,26 +565,26 @@ export class Game {
   }
 
   spawnEnemy() {
-    const brute = this.spawned % 3 === 2;
+    const monster = kindForSpawn(this.spawned);
     const top = 210;
     const bottom = Math.max(top + 40, this.height - 168);
     const enemy = {
       id: this.nextId++,
-      kind: brute ? "brute" : "wisp",
+      kind: monster.id,
       x: this.width + 36,
       y: top + Math.random() * (bottom - top),
       drawY: 0,
-      hp: brute ? 4 : 2,
-      maxHp: brute ? 4 : 2,
-      speed: brute ? 50 : 78,
-      r: brute ? 32 : 22,
+      hp: monster.hp,
+      maxHp: monster.hp,
+      speed: monster.speed,
+      r: monster.r,
       hover: true,
       phase: Math.random() * Math.PI * 2,
       push: 0,
       flash: 0,
       dead: false,
     };
-    enemy.drawY = enemy.y;
+    enemy.drawY = this.laneY(enemy);
     this.enemies.push(enemy);
     this.spawned += 1;
   }

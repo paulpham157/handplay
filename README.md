@@ -52,7 +52,22 @@ These are the twelve zodiac seals. A seal has to hold for a few frames above a c
 
 A seal counts from 60%, and spell strength follows the average match of the seals in the recipe.
 
-The recipes are drawn across the top of the battle. The chain you are building is the row of names under the meter. It clears after a few seconds, or when a spell fires. Foes walk in from the right. Three reach the ward and the round is over. Score is 10 for each foe removed.
+The recipes are drawn across the top of the battle. The chain you are building is the row of names under the meter. It clears after a few seconds, or when a spell fires. Foes come in from the right. A round opens with wisps and a brute, and a new kind joins every few foes until all eight are in the wave. Each kind keeps its own health, speed, size, and way of moving. Three reach the ward and the round is over. Score is 10 for each foe removed.
+
+### Monsters
+
+| Name | Health | Speed | Radius | Joins at foe | How it moves | Colour |
+| --- | --- | --- | --- | --- | --- | --- |
+| Wisp | 2 | 78 | 22 | 1 | Floats down the lane with a small bob | `#8d7cff` |
+| Brute | 4 | 50 | 32 | 3 | Walks straight | `#e39a86` |
+| Bat | 1 | 120 | 16 | 5 | Flies, weaving widely across the lane | `#ff7ab8` |
+| Serpent | 3 | 66 | 20 | 8 | Slithers in a tight side-to-side wave | `#7fd67a` |
+| Toad | 3 | 60 | 26 | 11 | Sits, then leaps forward | `#c9d24f` |
+| Hound | 2 | 96 | 20 | 14 | Trots, then sprints | `#9fb4c7` |
+| Lantern | 2 | 58 | 22 | 17 | Floats high with a slow, deep sway | `#ff8f3d` |
+| Oni | 6 | 40 | 36 | 20 | Walks straight, slowly | `#d6453d` |
+
+Speed is the average pace down the lane, in simulation pixels per second, before the round speeds up. A hop or a sprint changes when the foe moves, not how far it gets. From foe 25 on, any sixteen foes in a row include every kind.
 
 ## Tests
 
@@ -75,6 +90,7 @@ What it checks:
 - the hand model loads (GPU, or CPU if GPU init fails)
 - both hands are detected from the fake camera, and that open-hand photograph does not lock a seal
 - permission denied, no camera, an insecure page, and a failed model download each show a message and the key fallback
+- the eight monster kinds, the order they join the wave, how each one moves, and Ember Lance hitting a weaving lead foe
 
 The photograph is one open hand. Poses it cannot form are covered by the synthetic landmark checks in `tests/play.spec.js`. `window.__game.snapshot()` exposes phase, delegate, both hands, the live seal, confidence, the chain, commits, score, lives, and enemy health. `placeEnemy` drops a foe that does not change the damage rule.
 
@@ -91,6 +107,7 @@ One canvas draws the ward, the foes, the spell effects, the seal meter, the reci
 | `js/euro.js` | One Euro filter |
 | `js/seals.js` | Seal rules, spell recipes, synthetic hands for tests |
 | `js/game.js` | Chain, spells, waves, lives |
+| `js/monsters.js` | Roster of the eight foe kinds |
 | `js/render.js` | Canvas drawing |
 | `js/audio.js` | Short synthesized sounds, no assets |
 
