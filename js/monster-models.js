@@ -200,23 +200,18 @@ function buildToad(color) {
     return leg;
   });
   group.add(rig, ...legs);
-  let stride = 0;
   let hop = 0;
   let last = null;
   group.userData.animate = (time, pace = 0) => {
     const forward = Math.max(0, pace);
     const dt = last == null || time < last ? 0 : time - last;
     last = time;
-    if (forward > 0) stride += forward * dt;
-    const leap = 66;
-    const into = stride > 0 ? (stride % leap) / leap : 0;
-    const crest = into < 0.5 ? into * 2 : (1 - into) * 2;
-    const aim = forward > 0 ? crest : 0;
+    const aim = forward > 0 ? 1 : 0;
     const settle = Math.min(1, dt / 0.12);
     hop += (aim - hop) * settle;
     if (hop < 1e-3) hop = 0;
     rig.position.y = hop * 0.7;
-    const kick = hop * Math.sin(into * Math.PI);
+    const kick = hop * Math.sin(time * 9);
     legs.forEach((leg, index) => {
       const base = index > 1 ? -0.5 : 0.4;
       leg.rotation.x = base - hop * 0.75 + kick * 0.2;

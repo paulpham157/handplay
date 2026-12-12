@@ -140,15 +140,14 @@ export function createBattleView(renderer) {
       if (enemy.dead) continue;
       live.add(enemy.id);
       let model = modelFor(enemy);
-      let step = model.userData.x - enemy.x;
-      if (Math.abs(step) > 400 || game.time < model.userData.seen) {
+      if (model.userData.kind !== entryFor(enemy).id) {
         scene.remove(model);
         disposeMonsterModel(model);
         bodies.delete(enemy.id);
         model = modelFor(enemy);
-        step = 0;
       }
       const radius = bodyRadius(enemy);
+      const step = model.userData.x - enemy.x;
       model.userData.x = enemy.x;
       const span = Math.max(0, game.time - model.userData.seen);
       model.userData.seen = game.time;
