@@ -22,6 +22,8 @@ import {
 // kind (lantern highest); walking kinds use 0.
 
 const PALE = "#fff6ea";
+const GLOW = 0.45;
+const FLASH = 0.9;
 const EYE = "#1a120e";
 const HORN = "#f3e6c8";
 const geoms = new Map();
@@ -36,15 +38,14 @@ function geom(key, make) {
 }
 
 function part(geometry, color) {
-  const mesh = new Mesh(geometry, new MeshLambertMaterial({ color }));
+  const mesh = new Mesh(geometry, new MeshLambertMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: GLOW,
+  }));
   mesh.userData.rest = color;
+  mesh.userData.glow = GLOW;
   return mesh;
-}
-
-function paint(model, color) {
-  model.traverse((node) => {
-    if (node.isMesh) node.material.color.set(color);
-  });
 }
 
 function buildWisp(color) {
@@ -185,7 +186,7 @@ function buildToad(color) {
   pupilL.position.set(-0.52, 1.18, -0.68);
   const pupilR = part(pupilGeom, EYE);
   pupilR.rotation.x = Math.PI / 2;
-  pupilR.position.set(0.48, 1.18, -0.68);
+  pupilR.position.set(0.52, 1.18, -0.68);
   rig.add(body, eyeL, eyeR, pupilL, pupilR);
   const legGeom = geom("toad-leg", () => new CapsuleGeometry(0.18, 0.55, 3, 6));
   const legs = [
@@ -200,12 +201,13 @@ function buildToad(color) {
     return leg;
   });
   group.add(rig, ...legs);
-  group.userData.animate = (time) => {
-    const hop = Math.max(0, Math.sin(time * 3.4));
+  group.userData.animate = (time, pace = 0) => {
+    const hop = pace > 0 ? 1 : 0;
     rig.position.y = hop * 0.7;
-    const tuck = hop * 0.8;
+    const kick = hop * Math.sin(time * 9);
     legs.forEach((leg, index) => {
-      leg.rotation.x = (index > 1 ? -0.5 : 0.4) - tuck;
+      const base = index > 1 ? -0.5 : 0.4;
+      leg.rotation.x = base - hop * 0.75 + kick * 0.2;
     });
   };
   return group;
@@ -215,36 +217,40 @@ function buildHound(color) {
   const group = new Group();
   const body = part(geom("hound-body", () => new CapsuleGeometry(0.36, 1.25, 4, 8)), color);
   body.rotation.x = Math.PI / 2;
-  body.position.set(0, 0.78, 0.1);
-  const snout = part(geom("hound-snout", () => new CylinderGeometry(0.14, 0.28, 0.78, 7)), color);
+  body.position.set(0, 0.78, 0.25);
+  const head = part(geom("hound-head", () => new SphereGeometry(0.58, 12, 10)), color);
+  head.position.set(0, 1.05, -0.62);
+  const snout = part(geom("hound-snout", () => new CylinderGeometry(0.3, 0.46, 1.05, 7)), color);
   snout.rotation.x = Math.PI / 2;
-  snout.position.set(0, 0.64, -1.05);
-  const earGeom = geom("hound-ear", () => new ConeGeometry(0.14, 0.46, 5));
+  snout.position.set(0, 0.82, -1.45);
+  const earGeom = geom("hound-ear", () => new ConeGeometry(0.26, 0.92, 5));
   const earL = part(earGeom, "#6e8496");
-  earL.position.set(-0.22, 1.18, -0.4);
-  earL.rotation.z = 0.55;
+  earL.position.set(-0.48, 1.72, -0.5);
+  earL.rotation.z = 0.35;
   const earR = part(earGeom, "#6e8496");
-  earR.position.set(0.22, 1.18, -0.4);
-  earR.rotation.z = -0.55;
+  earR.position.set(0.48, 1.72, -0.5);
+  earR.rotation.z = -0.35;
   const tail = part(geom("hound-tail", () => new ConeGeometry(0.1, 0.78, 6)), "#d8e2ea");
-  tail.position.set(0, 0.95, 1.15);
+  tail.position.set(0, 0.95, 1.3);
   tail.rotation.x = -1;
   const legGeom = geom("hound-leg", () => new CylinderGeometry(0.09, 0.12, 0.62, 6));
   const legs = [
-    [-0.26, 0.31, -0.42],
-    [0.26, 0.31, -0.42],
-    [-0.26, 0.31, 0.62],
-    [0.26, 0.31, 0.62],
+    [-0.26, 0.31, -0.28],
+    [0.26, 0.31, -0.28],
+    [-0.26, 0.31, 0.78],
+    [0.26, 0.31, 0.78],
   ].map(([x, y, z]) => {
     const leg = part(legGeom, color);
     leg.position.set(x, y, z);
     return leg;
   });
-  const nose = part(geom("hound-nose", () => new SphereGeometry(0.1, 6, 5)), EYE);
-  nose.position.set(0, 0.66, -1.42);
-  group.add(body, snout, earL, earR, tail, nose, ...legs);
-  group.userData.animate = (time) => {
-    const step = Math.sin(time * 10);
+  const nose = part(geom("hound-nose", () => new SphereGeometry(0.16, 8, 6)), EYE);
+  nose.position.set(0, 0.84, -1.98);
+  group.add(body, head, snout, earL, earR, tail, nose, ...legs);
+  group.userData.animate = (time, pace = 0) => {
+    const moving = Math.max(0, pace);
+    const rate = moving > 0 ? Math.min(40, 6 + moving * 8) : 0;
+    const step = rate > 0 ? Math.sin(time * rate) : 0;
     legs.forEach((leg, index) => {
       const phase = index % 2 === 0 ? 1 : -1;
       leg.rotation.x = phase * step * 0.6;
@@ -347,24 +353,29 @@ const HOVER = {
 
 export function buildMonsterModel(monster) {
   const id = BUILDERS[monster.id] ? monster.id : "wisp";
-  const group = (BUILDERS[id])(monster.color);
+  const group = BUILDERS[id](monster.color);
   group.userData.kind = id;
   group.userData.hover = HOVER[id] || 0;
   return group;
 }
 
-export function animateMonsterModel(model, time) {
+export function animateMonsterModel(model, time, pace = 0) {
   const animate = model.userData.animate;
-  if (animate) animate(time);
+  if (animate) animate(time, pace);
 }
 
 export function setMonsterFlash(model, flashing) {
-  if (flashing) {
-    paint(model, PALE);
-    return;
-  }
   model.traverse((node) => {
-    if (node.isMesh) node.material.color.set(node.userData.rest);
+    if (!node.isMesh) return;
+    if (flashing) {
+      node.material.color.set(PALE);
+      node.material.emissive.set(PALE);
+      node.material.emissiveIntensity = FLASH;
+      return;
+    }
+    node.material.color.set(node.userData.rest);
+    node.material.emissive.set(node.userData.rest);
+    node.material.emissiveIntensity = node.userData.glow;
   });
 }
 
