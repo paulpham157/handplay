@@ -533,18 +533,17 @@ export class Game {
       effect.life -= dt;
       if (effect.kind === "bolt" && !effect.spent) {
         const x0 = effect.x;
+        const y0 = effect.y;
         effect.x += effect.vx * dt;
+        const lead = this.foremost();
+        if (lead) effect.y = lead.drawY;
         effect.trail.push({ x: effect.x, y: effect.y });
         if (effect.trail.length > 9) effect.trail.shift();
-        const hit = this.enemies
-          .filter((enemy) => !enemy.dead)
-          .sort((a, b) => a.x - b.x)
-          .find((enemy) => segmentHitsCircle(x0, effect.y, effect.x, effect.y, enemy.x, effect.y, enemy.r + 16));
-        if (hit) {
+        if (lead && segmentHitsCircle(x0, y0, effect.x, effect.y, lead.x, lead.drawY, lead.r + 16)) {
           effect.spent = true;
           effect.life = Math.min(effect.life, 0.08);
-          this.hurt(hit, effect.damage);
-          this.burst(hit.x, hit.drawY, "#ffb089");
+          this.hurt(lead, effect.damage);
+          this.burst(lead.x, lead.drawY, "#ffb089");
         }
       } else if (effect.kind === "spark") {
         effect.x += effect.vx * dt;

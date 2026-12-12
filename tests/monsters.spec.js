@@ -294,3 +294,70 @@ test("placeEnemy takes a missing radius from the roster and leaves the foe where
   expect(report.explicit).toBe(34);
   expect(report.sparks).toEqual(ROSTER.map((monster) => monster.color));
 });
+
+test("the ember bolt meets a swaying lead foe when the hit lands", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.__game && window.__game.snapshot);
+  const report = await page.evaluate(async () => {
+    const { MONSTERS } = await import("./js/monsters.js");
+    const { Game } = await import("./js/game.js");
+
+    function strike(kind) {
+      const roster = MONSTERS.find((monster) => monster.id === kind);
+      const game = new Game();
+      game.start();
+      game.setSpawning(false);
+      let foe = null;
+      for (let i = 0; i < 60 && !foe; i += 1) {
+        game.spawnEnemy();
+        const made = game.enemies.at(-1);
+        if (made.kind === kind) foe = made;
+        else game.clearEnemies();
+      }
+      if (!foe) return { id: kind, missing: true };
+      const mid = 150 + (game.height - 108 - 150) / 2;
+      let now = 0;
+      for (let step = 0; step < 240; step += 1) {
+        const prev = foe.drawY;
+        now += 50;
+        game.update(0.05, now, null);
+        if ((prev - mid) * (foe.drawY - mid) <= 0) break;
+      }
+      const castAt = foe.drawY;
+      game.castEmber(1);
+      let landed = null;
+      for (let step = 0; step < 40 && !landed; step += 1) {
+        now += 50;
+        game.update(0.05, now, null);
+        if (game.damageDealt > 0) {
+          const bolt = game.effects.find((effect) => effect.kind === "bolt");
+          const trailYs = bolt ? bolt.trail.map((point) => point.y) : [];
+          landed = {
+            id: kind,
+            boltY: bolt ? bolt.y : null,
+            foeY: foe.drawY,
+            gap: bolt ? Math.abs(bolt.y - foe.drawY) : null,
+            swayed: Math.abs(foe.drawY - castAt),
+            speed: foe.speed,
+            rosterSpeed: roster.speed,
+            trail: trailYs.length,
+            trailSpan: trailYs.length ? Math.max(...trailYs) - Math.min(...trailYs) : 0,
+          };
+        }
+      }
+      return landed || { id: kind, missed: true };
+    }
+
+    return ["bat", "lantern"].map(strike);
+  });
+  log("bolt-meets", report);
+  for (const row of report) {
+    expect(row.missing).toBeUndefined();
+    expect(row.missed).toBeUndefined();
+    expect(row.speed).toBe(row.rosterSpeed);
+    expect(row.swayed).toBeGreaterThan(8);
+    expect(row.trail).toBeGreaterThan(1);
+    expect(row.trailSpan).toBeGreaterThan(4);
+    expect(row.gap).toBeLessThan(4);
+  }
+});
