@@ -52,7 +52,22 @@ These are the twelve zodiac seals. A seal has to hold for a few frames above a c
 
 A seal counts from 60%, and spell strength follows the average match of the seals in the recipe.
 
-The recipes are drawn across the top of the battle. The chain you are building is the row of names under the meter. It clears after a few seconds, or when a spell fires. Foes walk in from the right. Three reach the ward and the round is over. Score is 10 for each foe removed.
+The recipes are drawn across the top of the battle. The chain you are building is the row of names under the meter. It clears after a few seconds, or when a spell fires. Foes come from the far end of the lane toward the ward. A round opens with wisps and a brute, and a new kind joins every few foes until all eight are in the wave. Each kind keeps its own health, speed, size, and way of moving. Three reach the ward and the round is over. Score is 10 for each foe removed.
+
+### Monsters
+
+| Name | Health | Speed | Radius | Joins at foe | How it moves | Colour |
+| --- | --- | --- | --- | --- | --- | --- |
+| Wisp | 2 | 78 | 22 | 1 | Floats down the lane with a small bob | `#8d7cff` |
+| Brute | 4 | 50 | 32 | 3 | Walks straight | `#e39a86` |
+| Bat | 1 | 120 | 16 | 5 | Flies, weaving widely across the lane | `#ff7ab8` |
+| Serpent | 3 | 66 | 20 | 8 | Slithers in a tight side-to-side wave | `#7fd67a` |
+| Toad | 3 | 60 | 26 | 11 | Sits, then leaps forward | `#c9d24f` |
+| Hound | 2 | 96 | 20 | 14 | Trots, then sprints | `#9fb4c7` |
+| Lantern | 2 | 58 | 22 | 17 | Floats high with a slow, deep sway | `#ff8f3d` |
+| Oni | 6 | 40 | 36 | 20 | Walks straight, slowly | `#d6453d` |
+
+Speed is the average pace down the lane, in simulation pixels per second, before the round speeds up. A hop or a sprint changes when the foe moves, not how far it gets. From foe 25 on, any sixteen foes in a row include every kind.
 
 ## Tests
 
@@ -63,7 +78,7 @@ npm install
 npm test
 ```
 
-`npm test` runs `tests/make_hand_clip.py` (needs ffmpeg) and then Playwright. The browser is system Chrome (`CHROME_BIN` overrides the path). Flags: `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`, `--use-file-for-fake-video-capture`.
+`npm test` runs `tests/make_hand_clip.py` (needs ffmpeg) and then Playwright. The tests start their own server from `tests/serve.py`, because `python3 -m http.server` drops connections when a page asks for many modules at once. The browser is system Chrome (`CHROME_BIN` overrides the path). Flags: `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`, `--use-file-for-fake-video-capture`.
 
 What it checks:
 
@@ -75,6 +90,8 @@ What it checks:
 - the hand model loads (GPU, or CPU if GPU init fails)
 - both hands are detected from the fake camera, and that open-hand photograph does not lock a seal
 - permission denied, no camera, an insecure page, and a failed model download each show a message and the key fallback
+- the eight monster kinds, the order they join the wave, how each one moves, and Ember Lance hitting a weaving lead foe
+- each kind's 3D model, the pale hit flash, and a lineup of all eight (`monsters-lineup.png`, from `tests/monster-models.spec.js`)
 
 The photograph is one open hand. Poses it cannot form are covered by the synthetic landmark checks in `tests/play.spec.js`. `window.__game.snapshot()` exposes phase, delegate, both hands, the live seal, confidence, the chain, commits, score, lives, and enemy health. `placeEnemy` drops a foe that does not change the damage rule.
 
@@ -91,7 +108,10 @@ One canvas draws the ward, the foes, the spell effects, the seal meter, the reci
 | `js/euro.js` | One Euro filter |
 | `js/seals.js` | Seal rules, spell recipes, synthetic hands for tests |
 | `js/game.js` | Chain, spells, waves, lives |
-| `js/render.js` | Canvas drawing |
+| `js/monsters.js` | Roster of the eight foe kinds |
+| `js/monster-models.js` | A Three.js model for each kind, built from shapes |
+| `js/battle3d.js` | The 3D lane, with one model for each live foe |
+| `js/render.js` | Canvas HUD, and each kind in its colour when WebGL is off |
 | `js/audio.js` | Short synthesized sounds, no assets |
 
 Detection runs in `requestAnimationFrame` via `detectForVideo`. Each camera frame is copied to a canvas first, and both the tracker and the preview use that copy, so the skeletons stay on the hands when inference is slower than the camera. The preview is mirrored. X in the tracker is not: classification uses distances, so left and right do not need a mirror. Landmarks are smoothed with a One Euro filter per axis so the overlay does not jitter, without adding a frame of delay on a held pose.

@@ -6,10 +6,16 @@ import {
   BoxGeometry,
   SphereGeometry,
   ConeGeometry,
-  OctahedronGeometry,
   TorusGeometry,
 } from "../vendor/three.module.js";
 import { addValleyScenery } from "./scenery.js";
+import { monsterById, MONSTERS } from "./monsters.js";
+import {
+  buildMonsterModel,
+  animateMonsterModel,
+  setMonsterFlash,
+  disposeMonsterModel,
+} from "./monster-models.js";
 
 const LANE_DEPTH = 28;
 const LANE_WIDTH = 8;
@@ -110,19 +116,22 @@ export function createBattleView(renderer) {
     return made;
   }
 
-  function bodyFor(enemy) {
-    let mesh = bodies.get(enemy.id);
-    if (mesh) return mesh;
-    const radius = bodyRadius(enemy);
-    const geometry = enemy.kind === "brute"
-      ? new OctahedronGeometry(radius, 0)
-      : new SphereGeometry(radius, 14, 12);
-    const color = enemy.kind === "brute" ? "#e39a86" : "#8d7cff";
-    mesh = new Mesh(geometry, new MeshBasicMaterial({ color }));
-    mesh.userData.kind = enemy.kind;
-    scene.add(mesh);
-    bodies.set(enemy.id, mesh);
-    return mesh;
+  function entryFor(enemy) {
+    return monsterById(enemy.kind) || MONSTERS[0];
+  }
+
+  function modelFor(enemy) {
+    let model = bodies.get(enemy.id);
+    if (model) return model;
+    const entry = entryFor(enemy);
+    model = buildMonsterModel(entry);
+    model.userData.foeId = enemy.id;
+    model.userData.phase = enemy.phase || 0;
+    model.userData.x = enemy.x;
+    model.userData.seen = 0;
+    scene.add(model);
+    bodies.set(enemy.id, model);
+    return model;
   }
 
   function syncEnemies(game) {
@@ -130,18 +139,28 @@ export function createBattleView(renderer) {
     for (const enemy of game.enemies) {
       if (enemy.dead) continue;
       live.add(enemy.id);
-      const mesh = bodyFor(enemy);
+      let model = modelFor(enemy);
+      if (model.userData.kind !== entryFor(enemy).id) {
+        scene.remove(model);
+        disposeMonsterModel(model);
+        bodies.delete(enemy.id);
+        model = modelFor(enemy);
+      }
       const radius = bodyRadius(enemy);
-      mesh.position.set(acrossOf(enemy.drawY, game), radius + 0.08, depthOf(enemy.x, game));
-      if (enemy.kind === "brute") mesh.rotation.y = game.time * 0.4;
-      const flashing = enemy.flash > 0;
-      mesh.material.color.set(flashing ? "#fff6ea" : enemy.kind === "brute" ? "#e39a86" : "#8d7cff");
+      const step = model.userData.x - enemy.x;
+      model.userData.x = enemy.x;
+      const span = Math.max(0, game.time - model.userData.seen);
+      model.userData.seen = game.time;
+      const pace = span > 0 ? Math.max(0, step) / span : 0;
+      model.position.set(acrossOf(enemy.drawY, game), 0, depthOf(enemy.x, game));
+      model.scale.setScalar(radius);
+      animateMonsterModel(model, game.time + model.userData.phase, pace);
+      setMonsterFlash(model, enemy.flash > 0);
     }
-    for (const [id, mesh] of bodies) {
+    for (const [id, model] of bodies) {
       if (live.has(id)) continue;
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-      mesh.material.dispose();
+      scene.remove(model);
+      disposeMonsterModel(model);
       bodies.delete(id);
     }
   }
@@ -226,6 +245,17 @@ export function createBattleView(renderer) {
       syncEnemies(game);
       syncEffects(game);
       renderer.render(scene, camera);
+    },
+    foes() {
+      const rows = [];
+      for (const model of bodies.values()) {
+        let parts = 0;
+        model.traverse((node) => {
+          if (node.isMesh) parts += 1;
+        });
+        rows.push({ id: model.userData.foeId, kind: model.userData.kind, parts });
+      }
+      return rows;
     },
   };
 }

@@ -1,7 +1,7 @@
 import { CAMERA_COPY, classifyCameraError, openCamera, stopStream } from "./camera.js";
 import { createAudio } from "./audio.js";
-import { Game } from "./game.js?v=match1";
-import { render } from "./render.js?v=match1";
+import { Game } from "./game.js?v=monsters1";
+import { render } from "./render.js?v=monsters1";
 import { WebGLRenderer } from "../vendor/three.module.js";
 import { createBattleView } from "./battle3d.js";
 
@@ -248,6 +248,7 @@ window.__game = {
   clearEnemies: () => game.clearEnemies(),
   setSpawning: (on) => game.setSpawning(on),
   pressSeal: (id) => game.inputSeal(id),
+  laneFoes: () => (battle ? battle.foes() : []),
   hands: () =>
     game.hands.map((hand) => ({
       handedness: hand.handedness,

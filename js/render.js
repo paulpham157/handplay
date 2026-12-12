@@ -1,4 +1,5 @@
 import { SEALS, SPELLS, prefixedSpell } from "./seals.js?v=match1";
+import { monsterById, MONSTERS } from "./monsters.js";
 
 const poseImages = Object.fromEntries(
   SEALS.map((seal) => {
@@ -121,34 +122,14 @@ function drawWard(ctx, game) {
 
 function drawEnemy(ctx, enemy) {
   const y = enemy.drawY;
+  const color = (monsterById(enemy.kind) || MONSTERS[0]).color;
   ctx.save();
   ctx.translate(enemy.x, y);
   if (enemy.flash > 0) ctx.globalAlpha = 0.55 + enemy.flash * 2;
-  if (enemy.kind === "brute") {
-    const g = ctx.createLinearGradient(-enemy.r, -enemy.r, enemy.r, enemy.r);
-    g.addColorStop(0, "#e39a86");
-    g.addColorStop(1, "#7a3428");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i += 1) {
-      const angle = -Math.PI / 2 + (i / 6) * Math.PI * 2;
-      const px = Math.cos(angle) * enemy.r;
-      const py = Math.sin(angle) * enemy.r * 0.92;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    const g = ctx.createRadialGradient(-6, -8, 4, 0, 0, enemy.r);
-    g.addColorStop(0, "#f4f1ff");
-    g.addColorStop(0.45, "#8d7cff");
-    g.addColorStop(1, "#3a2d78");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, enemy.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, 0, enemy.r, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "rgba(12, 8, 16, 0.75)";
   ctx.beginPath();
   ctx.arc(-enemy.r * 0.28, -enemy.r * 0.08, 2.4, 0, Math.PI * 2);
