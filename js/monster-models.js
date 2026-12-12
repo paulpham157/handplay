@@ -18,8 +18,7 @@ import {
 
 // Body radius is 1. The group origin sits on the lane bed (y = 0) and the
 // front faces -z. Scale the group by the foe's world radius and leave the
-// origin on the bed. userData.hover is the lift already built into a flying
-// kind (lantern highest); walking kinds use 0.
+// origin on the bed. Flying kinds already sit above the bed (lantern highest).
 
 const PALE = "#fff6ea";
 const GLOW = 0.45;
@@ -201,10 +200,23 @@ function buildToad(color) {
     return leg;
   });
   group.add(rig, ...legs);
+  let stride = 0;
+  let hop = 0;
+  let last = null;
   group.userData.animate = (time, pace = 0) => {
-    const hop = pace > 0 ? 1 : 0;
+    const forward = Math.max(0, pace);
+    const dt = last == null || time < last ? 0 : time - last;
+    last = time;
+    if (forward > 0) stride += forward * dt;
+    const leap = 66;
+    const into = stride > 0 ? (stride % leap) / leap : 0;
+    const crest = into < 0.5 ? into * 2 : (1 - into) * 2;
+    const aim = forward > 0 ? crest : 0;
+    const settle = Math.min(1, dt / 0.12);
+    hop += (aim - hop) * settle;
+    if (hop < 1e-3) hop = 0;
     rig.position.y = hop * 0.7;
-    const kick = hop * Math.sin(time * 9);
+    const kick = hop * Math.sin(into * Math.PI);
     legs.forEach((leg, index) => {
       const base = index > 1 ? -0.5 : 0.4;
       leg.rotation.x = base - hop * 0.75 + kick * 0.2;
@@ -247,10 +259,14 @@ function buildHound(color) {
   const nose = part(geom("hound-nose", () => new SphereGeometry(0.16, 8, 6)), EYE);
   nose.position.set(0, 0.84, -1.98);
   group.add(body, head, snout, earL, earR, tail, nose, ...legs);
+  let stride = 0;
+  let last = null;
   group.userData.animate = (time, pace = 0) => {
-    const moving = Math.max(0, pace);
-    const rate = moving > 0 ? Math.min(40, 6 + moving * 8) : 0;
-    const step = rate > 0 ? Math.sin(time * rate) : 0;
+    const forward = Math.max(0, pace);
+    const dt = last == null || time < last ? 0 : time - last;
+    last = time;
+    stride += forward * dt;
+    const step = Math.sin(stride * 0.08);
     legs.forEach((leg, index) => {
       const phase = index % 2 === 0 ? 1 : -1;
       leg.rotation.x = phase * step * 0.6;
@@ -345,17 +361,10 @@ const BUILDERS = {
   oni: buildOni,
 };
 
-const HOVER = {
-  wisp: 1.65,
-  bat: 1.85,
-  lantern: 2.85,
-};
-
 export function buildMonsterModel(monster) {
   const id = BUILDERS[monster.id] ? monster.id : "wisp";
   const group = BUILDERS[id](monster.color);
   group.userData.kind = id;
-  group.userData.hover = HOVER[id] || 0;
   return group;
 }
 

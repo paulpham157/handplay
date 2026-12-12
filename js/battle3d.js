@@ -128,6 +128,7 @@ export function createBattleView(renderer) {
     model.userData.foeId = enemy.id;
     model.userData.phase = enemy.phase || 0;
     model.userData.x = enemy.x;
+    model.userData.seen = 0;
     scene.add(model);
     bodies.set(enemy.id, model);
     return model;
@@ -138,13 +139,23 @@ export function createBattleView(renderer) {
     for (const enemy of game.enemies) {
       if (enemy.dead) continue;
       live.add(enemy.id);
-      const model = modelFor(enemy);
+      let model = modelFor(enemy);
+      let step = model.userData.x - enemy.x;
+      if (Math.abs(step) > 400 || game.time < model.userData.seen) {
+        scene.remove(model);
+        disposeMonsterModel(model);
+        bodies.delete(enemy.id);
+        model = modelFor(enemy);
+        step = 0;
+      }
       const radius = bodyRadius(enemy);
-      const moved = model.userData.x - enemy.x;
       model.userData.x = enemy.x;
+      const span = Math.max(0, game.time - model.userData.seen);
+      model.userData.seen = game.time;
+      const pace = span > 0 ? Math.max(0, step) / span : 0;
       model.position.set(acrossOf(enemy.drawY, game), 0, depthOf(enemy.x, game));
       model.scale.setScalar(radius);
-      animateMonsterModel(model, game.time + model.userData.phase, moved);
+      animateMonsterModel(model, game.time + model.userData.phase, pace);
       setMonsterFlash(model, enemy.flash > 0);
     }
     for (const [id, model] of bodies) {

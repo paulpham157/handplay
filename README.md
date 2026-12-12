@@ -78,7 +78,7 @@ npm install
 npm test
 ```
 
-`npm test` runs `tests/make_hand_clip.py` (needs ffmpeg) and then Playwright. The browser is system Chrome (`CHROME_BIN` overrides the path). Flags: `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`, `--use-file-for-fake-video-capture`.
+`npm test` runs `tests/make_hand_clip.py` (needs ffmpeg) and then Playwright. The tests start their own server from `tests/serve.py`, because `python3 -m http.server` drops connections when a page asks for many modules at once. The browser is system Chrome (`CHROME_BIN` overrides the path). Flags: `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`, `--use-file-for-fake-video-capture`.
 
 What it checks:
 

@@ -99,9 +99,13 @@ test("a round draws all eight kinds in the lane", async ({ page }) => {
   await page.evaluate(() => {
     window.__game.setSpawning(false);
     window.__game.clearEnemies();
-    const kinds = ["wisp", "brute", "bat", "serpent", "toad", "hound", "lantern", "oni"];
-    kinds.forEach((kind, index) => {
-      window.__game.placeEnemy(520, 180 + index * 48, { kind, speed: 0 });
+    const near = ["bat", "serpent", "toad", "hound"];
+    const far = ["wisp", "brute", "lantern", "oni"];
+    near.forEach((kind, index) => {
+      window.__game.placeEnemy(330, 200 + index * 120, { kind, speed: 0 });
+    });
+    far.forEach((kind, index) => {
+      window.__game.placeEnemy(560, 200 + index * 120, { kind, speed: 0 });
     });
   });
   await page.waitForFunction(() => {
@@ -110,6 +114,7 @@ test("a round draws all eight kinds in the lane", async ({ page }) => {
     const kinds = foes.map((foe) => foe.kind).sort();
     return kinds.join() === "bat,brute,hound,lantern,oni,serpent,toad,wisp";
   });
+  await page.waitForTimeout(200);
   const foes = await page.evaluate(() => window.__game.laneFoes());
   log("lineup", foes);
   expect(foes).toHaveLength(8);
