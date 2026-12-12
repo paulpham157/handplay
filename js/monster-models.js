@@ -189,10 +189,10 @@ function buildToad(color) {
   rig.add(body, eyeL, eyeR, pupilL, pupilR);
   const legGeom = geom("toad-leg", () => new CapsuleGeometry(0.18, 0.55, 3, 6));
   const legs = [
-    [-1.05, 0.28, -0.4, 0.9],
-    [1.05, 0.28, -0.4, -0.9],
-    [-1.15, 0.26, 0.55, 1.05],
-    [1.15, 0.26, 0.55, -1.05],
+    [-1.05, 0.5, -0.4, 0.9],
+    [1.05, 0.5, -0.4, -0.9],
+    [-1.15, 0.48, 0.55, 1.05],
+    [1.15, 0.48, 0.55, -1.05],
   ].map(([x, y, z, roll]) => {
     const leg = part(legGeom, "#8a9a32");
     leg.position.set(x, y, z);
@@ -242,10 +242,10 @@ function buildHound(color) {
   tail.rotation.x = -1;
   const legGeom = geom("hound-leg", () => new CylinderGeometry(0.09, 0.12, 0.62, 6));
   const legs = [
-    [-0.26, 0.31, -0.28],
-    [0.26, 0.31, -0.28],
-    [-0.26, 0.31, 0.78],
-    [0.26, 0.31, 0.78],
+    [-0.26, 0.42, -0.28],
+    [0.26, 0.42, -0.28],
+    [-0.26, 0.42, 0.78],
+    [0.26, 0.42, 0.78],
   ].map(([x, y, z]) => {
     const leg = part(legGeom, color);
     leg.position.set(x, y, z);
@@ -331,10 +331,10 @@ function buildOni(color) {
   armR.position.set(0.95, 1.15, -0.45);
   armR.rotation.x = 0.9;
   const club = part(geom("oni-club", () => new CylinderGeometry(0.14, 0.4, 1.7, 7)), "#6b3a22");
-  club.position.set(1.15, 0.7, -1.15);
+  club.position.set(1.15, 1.1, -1.15);
   club.rotation.x = 0.55;
   const knot = part(geom("oni-knot", () => new TorusKnotGeometry(0.2, 0.07, 28, 6)), "#8d5a30");
-  knot.position.set(1.25, 0.12, -1.55);
+  knot.position.set(1.25, 0.52, -1.55);
   group.add(torso, head, hornL, hornR, armL, armR, club, knot);
   group.userData.animate = (time) => {
     const step = Math.sin(time * 2.2);

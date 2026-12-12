@@ -92,6 +92,39 @@ test("a hit flash turns every part pale and the colours come back", async ({ pag
   }
 });
 
+test("every kind stays on the lane while it moves", async ({ page }) => {
+  await page.goto("/");
+  const report = await page.evaluate(async () => {
+    const { Box3 } = await import("./vendor/three.module.js");
+    const { MONSTERS } = await import("./js/monsters.js");
+    const { buildMonsterModel, animateMonsterModel } = await import("./js/monster-models.js");
+    const box = new Box3();
+    return MONSTERS.map((monster) => {
+      const model = buildMonsterModel(monster);
+      model.scale.setScalar(Math.max(0.28, monster.r / 46));
+      function low() {
+        model.updateMatrixWorld(true);
+        return box.setFromObject(model).min.y;
+      }
+      const rest = low();
+      let moving = rest;
+      let time = 0;
+      for (let step = 0; step < 400; step += 1) {
+        time += 0.016;
+        animateMonsterModel(model, time, 180);
+        moving = Math.min(moving, low());
+      }
+      return { id: monster.id, rest, moving };
+    });
+  });
+  log("bounds", report);
+  expect(report).toHaveLength(8);
+  for (const row of report) {
+    expect(row.rest).toBeGreaterThanOrEqual(0);
+    expect(row.moving).toBeGreaterThanOrEqual(0);
+  }
+});
+
 test("a round draws all eight kinds in the lane", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("play-keys").click();
